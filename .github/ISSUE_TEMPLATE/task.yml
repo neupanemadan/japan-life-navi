@@ -1,0 +1,25 @@
+name: Task
+description: A planned unit of work from the project plan
+title: "Day N: "
+labels: [task]
+body:
+  - type: input
+    id: plan_ref
+    attributes:
+      label: Plan reference
+      placeholder: "docs/PROJECT_PLAN.md §19, Day N"
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      description: Mark items that need the maintainer with [HUMAN] and facts to check with [VERIFY].
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+    validations:
+      required: true
