@@ -1,0 +1,43 @@
+"""FastAPI application. REST (`/api`) and MCP (`/mcp`) will both mount here (see ADR-001)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from redis.asyncio import Redis
+
+from app.api.health import database_check, redis_check
+from app.api.health import router as health_router
+from app.config import Settings, get_settings
+from app.db.session import create_engine
+from app.observability.logging import configure_logging, get_logger
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level, json=settings.log_json)
+    log = get_logger(__name__)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = create_engine(settings.database_url)
+        redis: Redis = Redis.from_url(settings.redis_url)
+        app.state.ready_checks = {
+            "database": database_check(engine),
+            "redis": redis_check(redis),
+        }
+        log.info("startup", env=settings.app_env)
+        try:
+            yield
+        finally:
+            await redis.aclose()
+            await engine.dispose()
+            log.info("shutdown")
+
+    app = FastAPI(title="Japan Life Navi", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.include_router(health_router)
+    return app
+
+
+app = create_app()
