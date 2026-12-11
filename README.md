@@ -26,9 +26,36 @@ Not in scope: personal legal advice, document uploads.
 - [Project plan](docs/PROJECT_PLAN.md)
 - [Contributing](CONTRIBUTING.md)
 
-## Setup
+## Local setup
 
-Coming soon.
+Needs Docker and [uv](https://docs.astral.sh/uv/).
+
+```bash
+cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
+docker compose up -d --build --wait
+curl localhost:8000/health    # {"status":"ok"}
+curl localhost:8000/ready     # database + redis checks
+```
+
+Backend development:
+
+```bash
+cd backend
+uv sync                       # install dependencies
+uv run pytest                 # tests + coverage
+uv run ruff check . && uv run ruff format --check . && uv run mypy app tests
+uv run pre-commit install     # run checks on every commit
+```
+
+## Versions
+
+| Tool | Version |
+| --- | --- |
+| Python | 3.12 |
+| uv | 0.13.13 |
+| FastAPI | 0.167 |
+| PostgreSQL + pgvector | 16 (`pgvector/pgvector:pg16`) |
+| Redis | 7 |
 
 ## Disclaimer
 

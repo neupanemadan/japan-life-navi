@@ -14,7 +14,7 @@ body:
       label: Tasks
       description: Mark items that need the maintainer with [HUMAN] and facts to check with [VERIFY].
       value: |
-        - [ ] 
+        - [ ]
     validations:
       required: true
   - type: textarea
