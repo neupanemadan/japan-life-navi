@@ -19,6 +19,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: jln
+          POSTGRES_PASSWORD: jln
+          POSTGRES_DB: jln
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jln -d jln"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://jln:jln@localhost:5432/jln
+      TEST_DATABASE_URL: postgresql+asyncpg://jln:jln@localhost:5432/jln
     steps:
       - uses: actions/checkout@v7
 
@@ -38,9 +55,23 @@ jobs:
         run: uv run ruff format --check .
 
       - name: Mypy (strict)
-        run: uv run mypy app tests
+        run: uv run mypy app tests alembic
 
-      - name: Pytest with coverage
+      - name: Migrations (upgrade, downgrade, upgrade)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Models match migrations
+        run: uv run alembic check
+
+      - name: Seed sources
+        run: |
+          uv run python -m app.seed ../data/sources.yaml
+          uv run python -m app.seed tests/fixtures/sources_sample.yaml
+
+      - name: Pytest with coverage (unit + integration)
         run: uv run pytest --cov-report=xml
 
   compose:
