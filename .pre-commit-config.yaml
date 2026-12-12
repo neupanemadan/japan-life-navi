@@ -22,7 +22,7 @@ repos:
     hooks:
       - id: mypy
         name: mypy (strict)
-        entry: bash -c 'cd backend && uv run mypy app tests'
+        entry: bash -c 'cd backend && uv run mypy app tests alembic'
         language: system
         types: [python]
         files: ^backend/
