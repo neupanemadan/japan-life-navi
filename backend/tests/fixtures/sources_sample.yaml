@@ -1,0 +1,12 @@
+# Sample sources for tests and CI only (fake paths on allowlisted domains, never crawled).
+sources:
+  - url: https://www.isa.go.jp/test/a.html
+    agency: Immigration Services Agency of Japan
+    topic: visa
+    lang: ja
+    kind: html
+  - url: https://www.nenkin.go.jp/test/b.pdf
+    agency: Japan Pension Service
+    topic: pension
+    lang: en
+    kind: pdf

@@ -1,0 +1,22 @@
+# Official sources to crawl (docs/PROJECT_PLAN.md §7.1).
+# [HUMAN] Madan adds and reviews every link. Only allowlisted domains are accepted
+# (backend/app/crawl/allowlist.py). Load into the database with `make seed`.
+#
+# Fields:
+#   url          https URL on an allowlisted domain (unique)
+#   agency       e.g. Immigration Services Agency of Japan
+#   topic        visa | employment_insurance | pension | health_insurance | tax | residence
+#   lang         ja | en
+#   kind         html | pdf
+#   follow_pdfs  true to also fetch PDFs linked from this page (html only; default false)
+#   enabled      false to stop crawling without deleting history (default true)
+#
+# Example:
+#   - url: https://www.isa.go.jp/...
+#     agency: Immigration Services Agency of Japan
+#     topic: visa
+#     lang: ja
+#     kind: html
+#     follow_pdfs: true
+
+sources: []

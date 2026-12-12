@@ -28,23 +28,38 @@ Not in scope: personal legal advice, document uploads.
 
 ## Local setup
 
-Needs Docker and [uv](https://docs.astral.sh/uv/).
+Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`.
 
 ```bash
 cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
-docker compose up -d --build --wait
+make up                       # Postgres + pgvector, Redis, api
+make seed                     # run migrations, load data/sources.yaml
 curl localhost:8000/health    # {"status":"ok"}
-curl localhost:8000/ready     # database + redis checks
 ```
+
+Run `make` to list all commands.
 
 Backend development:
 
 ```bash
 cd backend
 uv sync                       # install dependencies
-uv run pytest                 # tests + coverage
-uv run ruff check . && uv run ruff format --check . && uv run mypy app tests
 uv run pre-commit install     # run checks on every commit
+make lint                     # ruff + mypy (from the repo root)
+make test                     # unit tests (from the repo root)
+```
+
+Database tests need a database they can wipe:
+
+```bash
+docker compose exec db psql -U jln -c "CREATE DATABASE jln_test"
+TEST_DATABASE_URL=postgresql+asyncpg://jln:jln@localhost:5432/jln_test make test
+```
+
+New migration after changing `backend/app/db/models.py`:
+
+```bash
+cd backend && uv run alembic revision --autogenerate -m "describe the change"
 ```
 
 ## Versions
@@ -54,6 +69,9 @@ uv run pre-commit install     # run checks on every commit
 | Python | 3.12 |
 | uv | 0.13.13 |
 | FastAPI | 0.167 |
+| SQLAlchemy | 2.1 |
+| Alembic | 1.20 |
+| pgvector (extension / Python) | 1.0 / 0.5 |
 | PostgreSQL + pgvector | 16 (`pgvector/pgvector:pg16`) |
 | Redis | 7 |
 
