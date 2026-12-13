@@ -11,6 +11,7 @@ from app.crawl.fetcher import Fetcher
 from app.crawl.storage import RawStorage
 from app.db.models import Document, Source
 from app.observability.logging import get_logger
+from app.parse.document import apply_parsed, parse_raw
 
 log = get_logger(__name__)
 TOKYO = ZoneInfo("Asia/Tokyo")
@@ -23,6 +24,18 @@ def fetch_job_id(source_id: int, day: date) -> str:
 
 def today_tokyo() -> date:
     return datetime.now(TOKYO).date()
+
+
+def _parse_into(doc: Document, body: bytes, content_type: str | None, url: str) -> None:
+    """Parse a fresh download. A parser bug must not lose the fetch: the raw bytes are already
+    stored, so the page can be re-parsed later with `make parse`."""
+    try:
+        page = parse_raw(body, content_type, url)
+    except Exception:
+        log.exception("parse_failed", url=url)
+        return
+    if page is not None:
+        apply_parsed(doc, page)
 
 
 async def fetch_source(ctx: dict[str, Any], source_id: int) -> str:
@@ -53,6 +66,7 @@ async def fetch_source(ctx: dict[str, Any], source_id: int) -> str:
             doc.etag = result.etag
             doc.last_modified = result.last_modified
             doc.fetched_at = now
+            _parse_into(doc, result.body, result.content_type, result.final_url)
         elif result.outcome == "not_modified":
             doc.etag = result.etag or doc.etag
             doc.last_modified = result.last_modified or doc.last_modified
