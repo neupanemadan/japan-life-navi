@@ -40,5 +40,31 @@ services:
       redis:
         condition: service_healthy
 
+  worker:
+    build: ./backend
+    command: ["arq", "app.workers.settings.WorkerSettings"]
+    environment:
+      APP_ENV: dev
+      LOG_JSON: "true"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jln}:${POSTGRES_PASSWORD:-jln}@db:5432/${POSTGRES_DB:-jln}
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_DIR: /app/storage
+      CRAWL_USER_AGENT: ${CRAWL_USER_AGENT:-}
+      CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-3}
+    volumes:
+      - raw-storage:/app/storage
+    healthcheck:
+      test: ["CMD", "arq", "app.workers.settings.WorkerSettings", "--check"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   db-data:
+  raw-storage:
