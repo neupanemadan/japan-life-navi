@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator, Iterator
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from app.crawl.jobs import fetch_source
 from app.crawl.storage import LocalStorage
 from app.db.models import Document, Source
 from app.db.session import create_engine, create_sessionmaker
+from app.parse.reparse import reparse_all
 
 URL = "https://www.isa.go.jp/test/job.html"
 ROBOTS = "https://www.isa.go.jp/robots.txt"
@@ -103,3 +105,60 @@ async def test_disabled_or_missing_source_is_skipped(
     source_id = await _add_source(session, enabled=False)
     assert await fetch_source(ctx, source_id) == "skipped"
     assert await fetch_source(ctx, 999_999) == "skipped"
+
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "pages"
+
+
+async def test_fetched_html_is_parsed_into_the_document(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    body = (FIXTURE / "employment_insurance_sjis.html").read_bytes()
+    router.get(URL).respond(200, content=body, headers={"Content-Type": "text/html"})
+
+    await fetch_source(ctx, source_id)
+
+    doc = await _document(session)
+    assert doc.title == "雇用保険の基本手当について"
+    assert doc.page_updated_at == date(2026, 11, 20)
+    assert doc.page_updated_raw == "更新日:2026年11月20日"
+    assert doc.content_text is not None
+    assert doc.content_text.startswith("# 雇用保険の基本手当について")
+    assert "厚生労働省" not in doc.content_text  # site header removed
+
+
+async def test_parser_crash_keeps_the_download(
+    session: AsyncSession,
+    ctx: dict[str, Any],
+    router: respx.MockRouter,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def boom(*_: object) -> None:
+        raise RuntimeError("parser bug")
+
+    monkeypatch.setattr("app.crawl.jobs.parse_raw", boom)
+    source_id = await _add_source(session)
+    router.get(URL).respond(200, content=b"<h1>x</h1>", headers={"Content-Type": "text/html"})
+
+    assert await fetch_source(ctx, source_id) == "ok"
+    doc = await _document(session)
+    assert doc.raw_sha256 is not None and doc.title is None
+
+
+async def test_reparse_rebuilds_documents_from_raw_storage(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    body = (FIXTURE / "immigration_notification.html").read_bytes()
+    router.get(URL).respond(200, content=body, headers={"Content-Type": "text/html"})
+    await fetch_source(ctx, source_id)
+
+    doc = await _document(session)
+    doc.title, doc.content_text, doc.page_updated_at = None, None, None  # e.g. an older parser
+    await session.commit()
+
+    assert await reparse_all(session, ctx["storage"]) == (1, 0)
+    doc = await _document(session)
+    assert doc.title == "所属（契約）機関に関する届出"
+    assert doc.page_updated_at == date(2025, 4, 1)
