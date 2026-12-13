@@ -1,9 +1,13 @@
 """Application settings, loaded from environment variables (and `.env` in development)."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_USER_AGENT = "JapanLifeNaviBot/0.1 (+https://github.com/neupanemadan/japan-life-navi)"
 
 
 class Settings(BaseSettings):
@@ -20,6 +24,19 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     ready_check_timeout_seconds: float = 2.0
+
+    # Crawling (docs/PROJECT_PLAN.md §7.2). The delay can be raised but never below 3 s.
+    crawl_user_agent: str = Field(default=DEFAULT_USER_AGENT, min_length=10)
+    crawl_delay_seconds: float = Field(default=3.0, ge=3.0)
+    crawl_timeout_seconds: float = Field(default=15.0, gt=0)
+    crawl_max_retries: int = Field(default=3, ge=0, le=5)
+    crawl_max_bytes: int = Field(default=20 * 1024 * 1024, gt=0)
+    storage_dir: Path = Path("storage")
+
+    @field_validator("crawl_user_agent", mode="before")
+    @classmethod
+    def default_if_blank(cls, value: object) -> object:
+        return DEFAULT_USER_AGENT if value in (None, "") else value
 
 
 @lru_cache

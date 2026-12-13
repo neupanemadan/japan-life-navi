@@ -34,6 +34,7 @@ Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`.
 cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
 make up                       # Postgres + pgvector, Redis, api
 make seed                     # run migrations, load data/sources.yaml
+make crawl                    # fetch every enabled source once (polite: robots.txt, 3 s per host)
 curl localhost:8000/health    # {"status":"ok"}
 ```
 
@@ -53,7 +54,8 @@ Database tests need a database they can wipe:
 
 ```bash
 docker compose exec db psql -U jln -c "CREATE DATABASE jln_test"
-TEST_DATABASE_URL=postgresql+asyncpg://jln:jln@localhost:5432/jln_test make test
+TEST_DATABASE_URL=postgresql+asyncpg://jln:jln@localhost:5432/jln_test \
+TEST_REDIS_URL=redis://localhost:6379/15 make test     # Redis DB 15 is flushed by the tests
 ```
 
 New migration after changing `backend/app/db/models.py`:
@@ -73,7 +75,9 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | Alembic | 1.20 |
 | pgvector (extension / Python) | 1.0 / 0.5 |
 | PostgreSQL + pgvector | 16 (`pgvector/pgvector:pg16`) |
-| Redis | 7 |
+| Redis (server / Python client) | 7 / 5.3 |
+| arq | 0.28 |
+| httpx (crawler) | 0.29 |
 
 ## Disclaimer
 
