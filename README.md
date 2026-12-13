@@ -35,6 +35,7 @@ cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if 
 make up                       # Postgres + pgvector, Redis, api
 make seed                     # run migrations, load data/sources.yaml
 make crawl                    # fetch every enabled source once (polite: robots.txt, 3 s per host)
+make parse                    # re-parse stored pages after a parser change (no network)
 curl localhost:8000/health    # {"status":"ok"}
 ```
 
@@ -78,6 +79,7 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | Redis (server / Python client) | 7 / 5.3 |
 | arq | 0.28 |
 | httpx (crawler) | 0.29 |
+| selectolax (HTML parser, Lexbor) | 1.0 |
 
 ## Disclaimer
 
