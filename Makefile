@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BACKEND := cd backend &&
 
-.PHONY: help up down migrate seed test lint
+.PHONY: help up down migrate seed crawl worker test lint
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
@@ -17,6 +17,12 @@ migrate: ## Apply database migrations (alembic upgrade head)
 
 seed: migrate ## Load data/sources.yaml into the database
 	$(BACKEND) uv run python -m app.seed
+
+crawl: ## Queue today's fetch for every enabled source, then run the worker until done
+	$(BACKEND) uv run python -m app.crawl.enqueue && uv run arq app.workers.settings.WorkerSettings --burst
+
+worker: ## Run the ingestion worker (keeps running)
+	$(BACKEND) uv run arq app.workers.settings.WorkerSettings
 
 test: ## Run backend tests (set TEST_DATABASE_URL for database tests)
 	$(BACKEND) uv run pytest
