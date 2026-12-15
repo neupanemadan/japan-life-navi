@@ -10,13 +10,14 @@
 """
 
 import re
-from dataclasses import dataclass, field
-from datetime import date
 
 from selectolax.lexbor import LexborHTMLParser, LexborNode
 
 from app.parse.dates import extract_update_date
-from app.parse.normalize import LINE_BREAK, clean_inline, normalize
+from app.parse.model import ParsedPage, Section, rows_to_markdown
+from app.parse.normalize import LINE_BREAK, clean_inline
+
+__all__ = ["ParsedPage", "Section", "parse_html"]
 
 MAIN_SELECTORS = [
     "main",
@@ -50,44 +51,6 @@ CONTAINERS = {
     "div", "section", "article", "main", "body", "header", "footer", "figure",
     "details", "center", "td", "th",
 }  # fmt: skip
-
-
-@dataclass
-class Section:
-    heading_path: tuple[str, ...]  # e.g. ("所属機関に関する届出", "届出の方法", "窓口")
-    level: int  # 0 for text before the first heading
-    blocks: list[str] = field(default_factory=list)
-
-    @property
-    def heading(self) -> str:
-        return self.heading_path[-1] if self.heading_path else ""
-
-    @property
-    def text(self) -> str:
-        return "\n\n".join(self.blocks)
-
-
-@dataclass
-class ParsedPage:
-    title: str | None
-    sections: list[Section]
-    page_updated_at: date | None
-    page_updated_raw: str | None
-
-    @property
-    def markdown(self) -> str:
-        """Display text: headings as Markdown, original characters kept."""
-        parts: list[str] = []
-        for s in self.sections:
-            if s.level:
-                parts.append(f"{'#' * s.level} {s.heading}")
-            parts.extend(s.blocks)
-        return "\n\n".join(parts)
-
-    @property
-    def normalized_text(self) -> str:
-        """NFKC text for hashing and search."""
-        return normalize(self.markdown)
 
 
 def _is_boilerplate(node: LexborNode) -> bool:
@@ -129,7 +92,7 @@ def _table_to_markdown(table: LexborNode) -> str:
             while (r, col) in pending:
                 cells.append(pending.pop((r, col)))
                 col += 1
-            text = _inline_text(cell).replace("\n", " ").replace("|", "\\|")
+            text = _inline_text(cell)
             colspan = _span(cell, "colspan")
             rowspan = _span(cell, "rowspan")
             for c in range(col, col + colspan):
@@ -141,15 +104,8 @@ def _table_to_markdown(table: LexborNode) -> str:
         while (r, col) in pending:
             cells.append(pending.pop((r, col)))
             col += 1
-        if any(cells):
-            grid.append(cells)
-    if not grid:
-        return ""
-    width = max(len(r) for r in grid)
-    rows = [r + [""] * (width - len(r)) for r in grid]
-    lines = ["| " + " | ".join(rows[0]) + " |", "|" + " --- |" * width]
-    lines += ["| " + " | ".join(r) + " |" for r in rows[1:]]
-    return "\n".join(lines)
+        grid.append(cells)
+    return rows_to_markdown(grid)
 
 
 def _owner_table(node: LexborNode) -> int | None:
@@ -289,6 +245,9 @@ def parse_html(html: str) -> ParsedPage:
         if node is not main and _is_boilerplate(node):
             node.decompose()
 
+    links = [
+        href for a in main.css("a[href]") if (href := (a.attributes.get("href") or "").strip())
+    ]
     walker = _Walker()
     walker.walk(main)
-    return ParsedPage(title, walker.result(), updated_at, updated_raw)
+    return ParsedPage(title, walker.result(), updated_at, updated_raw, links)
