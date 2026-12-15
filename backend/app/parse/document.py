@@ -4,7 +4,17 @@ from urllib.parse import urlsplit
 
 from app.db.models import Document
 from app.parse.encoding import decode_html
-from app.parse.html import ParsedPage, parse_html
+from app.parse.html import parse_html
+from app.parse.model import ParsedPage
+from app.parse.pdf import parse_pdf
+
+
+def is_pdf(content_type: str | None, url: str, body: bytes = b"") -> bool:
+    if body.startswith(b"%PDF-"):
+        return True
+    if content_type:
+        return "pdf" in content_type.lower()
+    return urlsplit(url).path.lower().endswith(".pdf")
 
 
 def is_html(content_type: str | None, url: str) -> bool:
@@ -15,10 +25,14 @@ def is_html(content_type: str | None, url: str) -> bool:
 
 
 def parse_raw(body: bytes, content_type: str | None, url: str) -> ParsedPage | None:
-    """Parsed page, or None for content we cannot parse yet (PDFs come on Day 6)."""
-    if not is_html(content_type, url):
-        return None
-    return parse_html(decode_html(body, content_type))
+    """Parsed page, or None for a type we do not parse. PDFs are recognised by their
+    `%PDF-` signature too, since servers often send them as application/octet-stream.
+    Raises PdfError for unreadable PDFs."""
+    if is_pdf(content_type, url, body):
+        return parse_pdf(body)
+    if is_html(content_type, url):
+        return parse_html(decode_html(body, content_type))
+    return None
 
 
 def apply_parsed(doc: Document, page: ParsedPage) -> None:

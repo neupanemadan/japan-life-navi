@@ -10,11 +10,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crawl.fetcher import Fetcher
-from app.crawl.jobs import fetch_source
+from app.crawl.jobs import fetch_document, fetch_source
 from app.crawl.storage import LocalStorage
 from app.db.models import Document, Source
 from app.db.session import create_engine, create_sessionmaker
 from app.parse.reparse import reparse_all
+from tests.fakes import FakeQueue
+from tests.pdfs import renewal_guide
 
 URL = "https://www.isa.go.jp/test/job.html"
 ROBOTS = "https://www.isa.go.jp/robots.txt"
@@ -39,13 +41,24 @@ async def ctx(db_url: str, tmp_path: Path) -> AsyncIterator[dict[str, Any]]:
             "sessionmaker": create_sessionmaker(engine),
             "fetcher": Fetcher(client, user_agent="TestBot/1.0 (test)", sleep=_no_sleep),
             "storage": LocalStorage(tmp_path),
+            "redis": FakeQueue(),
         }
     await engine.dispose()
 
 
-async def _add_source(session: AsyncSession, enabled: bool = True) -> int:
+async def _add_source(
+    session: AsyncSession, enabled: bool = True, follow_pdfs: bool = False, kind: str = "html"
+) -> int:
     await session.execute(delete(Source))
-    source = Source(url=URL, agency="ISA", topic="visa", lang="ja", kind="html", enabled=enabled)
+    source = Source(
+        url=URL,
+        agency="ISA",
+        topic="visa",
+        lang="ja",
+        kind=kind,
+        enabled=enabled,
+        follow_pdfs=follow_pdfs,
+    )
     session.add(source)
     await session.commit()
     return source.id
@@ -162,3 +175,103 @@ async def test_reparse_rebuilds_documents_from_raw_storage(
     doc = await _document(session)
     assert doc.title == "所属（契約）機関に関する届出"
     assert doc.page_updated_at == date(2025, 4, 1)
+
+
+# --- PDFs linked from a source page (follow_pdfs) -------------------------------------------
+
+PDF_A = "https://www.isa.go.jp/test/files/renewal.pdf"
+PDF_B = "https://www.isa.go.jp/test/files/notice.pdf"
+LINKING_PAGE = b"""<html><body><main><h1>Forms</h1>
+<a href="files/renewal.pdf">guide</a>
+<a href="/test/files/notice.pdf#page=2">notice</a>
+<a href="files/renewal.pdf">same PDF again</a>
+<a href="https://example.com/outside.pdf">not allowlisted</a>
+<a href="other.html">a page, not a PDF</a>
+</main></body></html>"""
+
+
+async def _pdf_docs(session: AsyncSession) -> dict[str, int]:
+    session.expire_all()
+    rows = await session.execute(select(Document.url, Document.id).where(Document.url != URL))
+    return {url: doc_id for url, doc_id in rows}
+
+
+async def test_follow_pdfs_creates_documents_and_queues_fetches(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session, follow_pdfs=True)
+    router.get(URL).respond(200, content=LINKING_PAGE, headers={"Content-Type": "text/html"})
+
+    await fetch_source(ctx, source_id)
+
+    docs = await _pdf_docs(session)
+    assert set(docs) == {PDF_A, PDF_B}
+    queued = ctx["redis"].jobs
+    assert sorted(args for _, args in queued.values()) == sorted((i,) for i in docs.values())
+    assert {name for name, _ in queued.values()} == {"fetch_document"}
+
+
+async def test_unchanged_page_still_queues_known_pdfs(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session, follow_pdfs=True)
+    route = router.get(URL)
+    route.side_effect = [
+        httpx.Response(200, content=LINKING_PAGE, headers={"ETag": '"v1"'}),
+        httpx.Response(304),
+    ]
+    await fetch_source(ctx, source_id)
+    ctx["redis"] = FakeQueue()  # the next day: a fresh queue
+
+    assert await fetch_source(ctx, source_id) == "not_modified"
+    assert len(ctx["redis"].jobs) == 2
+
+
+async def test_source_without_follow_pdfs_ignores_links(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    router.get(URL).respond(200, content=LINKING_PAGE, headers={"Content-Type": "text/html"})
+
+    await fetch_source(ctx, source_id)
+
+    assert await _pdf_docs(session) == {}
+    assert ctx["redis"].jobs == {}
+
+
+async def test_fetch_document_parses_the_pdf(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session, follow_pdfs=True)
+    router.get(URL).respond(200, content=LINKING_PAGE, headers={"Content-Type": "text/html"})
+    # Many servers send PDFs as octet-stream: the %PDF- signature decides.
+    router.get(PDF_A).respond(
+        200, content=renewal_guide(), headers={"Content-Type": "application/octet-stream"}
+    )
+    await fetch_source(ctx, source_id)
+    doc_id = (await _pdf_docs(session))[PDF_A]
+
+    assert await fetch_document(ctx, doc_id) == "ok"
+
+    session.expire_all()
+    doc = await session.get(Document, doc_id)
+    assert doc is not None and doc.content_text is not None
+    assert doc.page_updated_at == date(2025, 4, 1)
+    assert "<!-- page 2 -->" in doc.content_text
+    assert doc.raw_sha256 is not None
+
+
+async def test_fetch_document_skipped_when_source_disabled(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session, follow_pdfs=True)
+    router.get(URL).respond(200, content=LINKING_PAGE, headers={"Content-Type": "text/html"})
+    await fetch_source(ctx, source_id)
+    doc_id = (await _pdf_docs(session))[PDF_A]
+    source = await session.get(Source, source_id)
+    assert source is not None
+    source.enabled = False
+    await session.commit()
+
+    assert await fetch_document(ctx, doc_id) == "skipped"
+    assert await fetch_document(ctx, 999_999) == "skipped"

@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.167.0",
     "httpx>=0.29.0",
+    "pdfplumber>=0.11.11",
     "pgvector>=0.5.1",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.4",
@@ -30,9 +31,11 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
+    "reportlab>=5.1.3",
     "respx>=0.23.1",
     "ruff>=0.17.7",
     "types-pyyaml>=6.0.12.20261206",
+    "types-reportlab>=5.1.0.20261204",
 ]
 
 [tool.uv]
