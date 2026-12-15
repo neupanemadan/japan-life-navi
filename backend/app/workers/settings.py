@@ -10,7 +10,7 @@ from arq.worker import Function
 
 from app.config import get_settings
 from app.crawl.fetcher import Fetcher, build_client
-from app.crawl.jobs import fetch_source
+from app.crawl.jobs import fetch_document, fetch_source
 from app.crawl.storage import LocalStorage
 from app.db.session import create_engine, create_sessionmaker
 from app.observability.logging import configure_logging, get_logger
@@ -42,6 +42,7 @@ class WorkerSettings:
     # The fetcher already retries; a failed job is not re-run by arq.
     functions: ClassVar[list[Function | WorkerCoroutine]] = [
         func(fetch_source, max_tries=1, timeout=timedelta(minutes=10)),
+        func(fetch_document, max_tries=1, timeout=timedelta(minutes=10)),
     ]
     on_startup = startup
     on_shutdown = shutdown
