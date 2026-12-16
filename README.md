@@ -37,6 +37,7 @@ make seed                     # run migrations, load data/sources.yaml
 make crawl                    # fetch every enabled source once, plus linked PDFs when follow_pdfs: true
                               # (polite: robots.txt, 3 s per host)
 make parse                    # re-parse stored pages after a parser change (no network)
+make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
 curl localhost:8000/health    # {"status":"ok"}
 ```
 
