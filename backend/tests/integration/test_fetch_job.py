@@ -10,9 +10,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.crawl.fetcher import Fetcher
-from app.crawl.jobs import fetch_document, fetch_source
+from app.crawl.jobs import daily_crawl, fetch_document, fetch_source
 from app.crawl.storage import LocalStorage
-from app.db.models import Document, Source
+from app.db.models import Document, DocumentVersion, Source
 from app.db.session import create_engine, create_sessionmaker
 from app.parse.reparse import reparse_all
 from tests.fakes import FakeQueue
@@ -275,3 +275,131 @@ async def test_fetch_document_skipped_when_source_disabled(
 
     assert await fetch_document(ctx, doc_id) == "skipped"
     assert await fetch_document(ctx, 999_999) == "skipped"
+
+
+# --- Change detection (Day 7) ---------------------------------------------------------------
+
+
+async def _versions(session: AsyncSession, doc_id: int) -> list[DocumentVersion]:
+    rows = await session.scalars(
+        select(DocumentVersion)
+        .where(DocumentVersion.document_id == doc_id)
+        .order_by(DocumentVersion.id)
+    )
+    return list(rows)
+
+
+async def test_modified_fixture_creates_a_version_and_reindex_flag(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    v1 = (FIXTURE / "immigration_notification.html").read_bytes()
+    v2 = v1.replace("14日以内".encode(), "30日以内".encode())
+    assert v1 != v2
+    route = router.get(URL)
+    route.side_effect = [
+        httpx.Response(200, content=v1, headers={"Content-Type": "text/html; charset=utf-8"}),
+        httpx.Response(200, content=v2, headers={"Content-Type": "text/html; charset=utf-8"}),
+    ]
+
+    await fetch_source(ctx, source_id)
+    doc = await _document(session)
+    assert doc.needs_reindex is True and doc.content_hash is not None
+    first_hash, first_changed_at = doc.content_hash, doc.content_changed_at
+    doc.needs_reindex = False  # as if Day 8 indexing had run
+    await session.commit()
+
+    await fetch_source(ctx, source_id)
+
+    doc = await _document(session)
+    first, second = await _versions(session, doc.id)
+    assert first.diff_summary is None  # the first version has nothing to compare with
+    assert second.content_hash == doc.content_hash != first_hash
+    sentence = (
+        "就労資格をお持ちの中長期在留者の方で、所属機関との契約が終了した場合や、"
+        "新たな契約を結んだ場合は、その日から{}日以内に届け出てください。"
+    )
+    assert second.diff_summary == (
+        f"1 lines removed, 1 lines added\n- {sentence.format(14)}\n+ {sentence.format(30)}"
+    )
+    assert doc.needs_reindex is True
+    assert first_changed_at is not None and doc.content_changed_at is not None
+    assert doc.content_changed_at > first_changed_at
+
+
+async def test_menu_and_footer_changes_are_not_a_new_version(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    v1 = (FIXTURE / "immigration_notification.html").read_bytes()
+    v2 = v1.replace(b"All Rights Reserved.", b"All Rights Reserved. 2027").replace(
+        "お知らせ".encode(), "新着情報".encode()
+    )
+    assert v1 != v2
+    route = router.get(URL)
+    route.side_effect = [
+        httpx.Response(200, content=v1, headers={"Content-Type": "text/html"}),
+        httpx.Response(200, content=v2, headers={"Content-Type": "text/html"}),
+    ]
+    await fetch_source(ctx, source_id)
+    doc = await _document(session)
+    doc.needs_reindex = False
+    raw_v1 = doc.raw_sha256
+    await session.commit()
+
+    await fetch_source(ctx, source_id)
+
+    doc = await _document(session)
+    assert doc.raw_sha256 != raw_v1  # the new bytes are still stored
+    assert len(await _versions(session, doc.id)) == 1
+    assert doc.needs_reindex is False
+
+
+async def test_not_modified_writes_no_version(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    route = router.get(URL)
+    route.side_effect = [
+        httpx.Response(200, content=b"<h1>x</h1>", headers={"ETag": '"v1"'}),
+        httpx.Response(304),
+    ]
+    await fetch_source(ctx, source_id)
+    await fetch_source(ctx, source_id)
+
+    doc = await _document(session)
+    assert len(await _versions(session, doc.id)) == 1
+
+
+async def test_daily_crawl_queues_enabled_sources_once_per_day(
+    session: AsyncSession, ctx: dict[str, Any]
+) -> None:
+    source_id = await _add_source(session)
+
+    assert await daily_crawl(ctx) == (1, 0)
+    assert await daily_crawl(ctx) == (0, 1)  # a second run on the same day queues nothing
+    [(name, args)] = ctx["redis"].jobs.values()
+    assert (name, args) == ("fetch_source", (source_id,))
+
+
+async def test_reparse_skips_a_broken_pdf_and_continues(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    router.get(URL).respond(
+        200,
+        content=(FIXTURE / "immigration_notification.html").read_bytes(),
+        headers={"Content-Type": "text/html"},
+    )
+    await fetch_source(ctx, source_id)
+    session.add(
+        Document(
+            source_id=source_id,
+            url="https://www.isa.go.jp/test/broken.pdf",
+            raw_sha256=ctx["storage"].put(b"%PDF-1.7 not really a pdf"),
+            content_type="application/pdf",
+        )
+    )
+    await session.commit()
+
+    assert await reparse_all(session, ctx["storage"]) == (1, 1)

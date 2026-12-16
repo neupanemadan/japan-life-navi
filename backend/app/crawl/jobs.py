@@ -1,13 +1,16 @@
 """Ingestion jobs. Run by the arq worker (app/workers/settings.py).
 
+- daily_crawl(): cron, once a day (Tokyo time): queues fetch_source for every enabled source.
 - fetch_source(source_id): a page or PDF listed in data/sources.yaml.
 - fetch_document(document_id): a PDF found on a source page with `follow_pdfs: true`.
 
 Each job fetches politely, stores the raw bytes, parses them and updates the document row.
+A content change writes a new version and flags the document for re-indexing (changes.py).
 A source page with follow_pdfs also queues a fetch for every PDF it links to, including PDFs
 found on earlier days, so they are re-checked daily even when the page itself is unchanged.
 """
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Protocol
@@ -16,12 +19,13 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.crawl.changes import record_fetched
 from app.crawl.discover import pdf_links
 from app.crawl.fetcher import Fetcher, FetchResult
 from app.crawl.storage import RawStorage
 from app.db.models import Document, Source
 from app.observability.logging import get_logger
-from app.parse.document import apply_parsed, parse_raw
+from app.parse.document import parse_raw
 from app.parse.model import ParsedPage
 
 log = get_logger(__name__)
@@ -47,9 +51,10 @@ def today_tokyo() -> date:
 
 
 @dataclass
-class _Fetched:
+class Refreshed:
     result: FetchResult
     page: ParsedPage | None  # set only when new content was downloaded and parsed
+    changed: bool = False  # the content is new or changed: a version was written
 
 
 def _parse(body: bytes, content_type: str | None, url: str) -> ParsedPage | None:
@@ -62,14 +67,20 @@ def _parse(body: bytes, content_type: str | None, url: str) -> ParsedPage | None
         return None
 
 
-async def _fetch_into(ctx: dict[str, Any], doc: Document) -> _Fetched:
+async def refresh_document(
+    ctx: dict[str, Any], session: AsyncSession, doc: Document, fetch_timeout: float | None = None
+) -> Refreshed:
+    """Fetch `doc` again and update its row (not committed). `fetch_timeout` limits only the network
+    part: on TimeoutError nothing on the row has changed yet."""
     fetcher: Fetcher = ctx["fetcher"]
     storage: RawStorage = ctx["storage"]
-    result = await fetcher.fetch(doc.url, etag=doc.etag, last_modified=doc.last_modified)
+    async with asyncio.timeout(fetch_timeout):
+        result = await fetcher.fetch(doc.url, etag=doc.etag, last_modified=doc.last_modified)
     now = datetime.now(UTC)
     doc.last_checked_at = now
     doc.http_status = result.status
     page = None
+    changed = False
     if result.outcome == "ok" and result.body is not None:
         doc.raw_sha256 = storage.put(result.body)
         doc.content_type = result.content_type
@@ -78,7 +89,7 @@ async def _fetch_into(ctx: dict[str, Any], doc: Document) -> _Fetched:
         doc.fetched_at = now
         page = _parse(result.body, result.content_type, result.final_url)
         if page is not None:
-            apply_parsed(doc, page)
+            changed = record_fetched(session, doc, page, now)
     elif result.outcome == "not_modified":
         doc.etag = result.etag or doc.etag
         doc.last_modified = result.last_modified or doc.last_modified
@@ -90,12 +101,13 @@ async def _fetch_into(ctx: dict[str, Any], doc: Document) -> _Fetched:
         status=result.status,
         reason=result.reason,
         bytes=len(result.body) if result.body else 0,
+        changed=changed,
     )
-    return _Fetched(result, page)
+    return Refreshed(result, page, changed)
 
 
 async def _queue_pdfs(
-    ctx: dict[str, Any], session: AsyncSession, source: Source, fetched: _Fetched
+    ctx: dict[str, Any], session: AsyncSession, source: Source, fetched: Refreshed
 ) -> int:
     """Create documents for newly linked PDFs and queue today's fetch for all of the source's
     PDFs. Returns how many jobs were queued."""
@@ -138,7 +150,7 @@ async def fetch_source(ctx: dict[str, Any], source_id: int) -> str:
             session.add(doc)
             await session.flush()
 
-        fetched = await _fetch_into(ctx, doc)
+        fetched = await refresh_document(ctx, session, doc)
         await session.commit()
 
         if source.follow_pdfs and fetched.result.outcome in ("ok", "not_modified"):
@@ -156,7 +168,7 @@ async def fetch_document(ctx: dict[str, Any], document_id: int) -> str:
         if doc is None or source is None or not source.enabled or not source.follow_pdfs:
             log.info("fetch_skipped", document_id=document_id)
             return "skipped"
-        fetched = await _fetch_into(ctx, doc)
+        fetched = await refresh_document(ctx, session, doc)
         await session.commit()
     return fetched.result.outcome
 
@@ -171,3 +183,13 @@ async def enqueue_fetch_all(queue: JobQueue, session: AsyncSession, day: date) -
         )
         queued += job is not None  # arq returns None when that job id already exists
     return queued, len(ids) - queued
+
+
+async def daily_crawl(ctx: dict[str, Any]) -> tuple[int, int]:
+    """Cron job (app/workers/settings.py): queue today's fetch for every enabled source.
+    Safe to run twice: the job ids are per source per day."""
+    sessionmaker: async_sessionmaker[AsyncSession] = ctx["sessionmaker"]
+    async with sessionmaker() as session:
+        queued, already = await enqueue_fetch_all(ctx["redis"], session, today_tokyo())
+    log.info("daily_crawl_queued", queued=queued, already_queued=already)
+    return queued, already
