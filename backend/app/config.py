@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     crawl_timeout_seconds: float = Field(default=15.0, gt=0)
     crawl_max_retries: int = Field(default=3, ge=0, le=5)
     crawl_max_bytes: int = Field(default=20 * 1024 * 1024, gt=0)
+    # Hour (Tokyo time, 0-23) of the daily crawl run by the worker's cron.
+    crawl_daily_hour: int = Field(default=5, ge=0, le=23)
     storage_dir: Path = Path("storage")
 
     @field_validator("crawl_user_agent", mode="before")
