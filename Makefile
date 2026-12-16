@@ -24,7 +24,7 @@ crawl: ## Queue today's fetch for every enabled source, then run the worker unti
 parse: ## Re-parse every stored page from raw storage (no network)
 	$(BACKEND) uv run python -m app.parse.reparse
 
-worker: ## Run the ingestion worker (keeps running)
+worker: ## Run the ingestion worker (keeps running; queues the daily crawl)
 	$(BACKEND) uv run arq app.workers.settings.WorkerSettings
 
 test: ## Run backend tests (set TEST_DATABASE_URL for database tests)

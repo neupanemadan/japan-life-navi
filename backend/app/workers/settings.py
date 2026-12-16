@@ -1,16 +1,20 @@
-"""arq worker: `uv run arq app.workers.settings.WorkerSettings` (`--burst` stops when idle)."""
+"""arq worker: `uv run arq app.workers.settings.WorkerSettings` (`--burst` stops when idle).
 
-from datetime import timedelta
+A running worker also queues the daily crawl itself (cron, CRAWL_DAILY_HOUR Tokyo time).
+In production this is replaced by an EventBridge schedule (plan §7.4)."""
+
+from datetime import timedelta, timezone
 from typing import Any, ClassVar
 
-from arq import func
+from arq import cron, func
 from arq.connections import RedisSettings
+from arq.cron import CronJob
 from arq.typing import WorkerCoroutine
 from arq.worker import Function
 
 from app.config import get_settings
 from app.crawl.fetcher import Fetcher, build_client
-from app.crawl.jobs import fetch_document, fetch_source
+from app.crawl.jobs import daily_crawl, fetch_document, fetch_source
 from app.crawl.storage import LocalStorage
 from app.db.session import create_engine, create_sessionmaker
 from app.observability.logging import configure_logging, get_logger
@@ -43,6 +47,11 @@ class WorkerSettings:
     functions: ClassVar[list[Function | WorkerCoroutine]] = [
         func(fetch_source, max_tries=1, timeout=timedelta(minutes=10)),
         func(fetch_document, max_tries=1, timeout=timedelta(minutes=10)),
+    ]
+    # Japan has no daylight saving time, so a fixed UTC+9 offset is exact.
+    timezone = timezone(timedelta(hours=9), "JST")
+    cron_jobs: ClassVar[list[CronJob]] = [
+        cron(daily_crawl, hour=get_settings().crawl_daily_hour, minute=0, timeout=60)
     ]
     on_startup = startup
     on_shutdown = shutdown
