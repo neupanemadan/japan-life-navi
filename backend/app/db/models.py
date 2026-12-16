@@ -75,6 +75,8 @@ class Document(Base):
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     content_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set when the content changed (or the parser output did); cleared by indexing (Day 8).
+    needs_reindex: Mapped[bool] = mapped_column(Boolean, server_default="false")
     etag: Mapped[str | None] = mapped_column(Text)
     last_modified: Mapped[str | None] = mapped_column(Text)
     http_status: Mapped[int | None] = mapped_column(SmallInteger)
