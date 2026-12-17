@@ -35,10 +35,22 @@ class Settings(BaseSettings):
     crawl_daily_hour: int = Field(default=5, ge=0, le=23)
     storage_dir: Path = Path("storage")
 
+    # Embeddings (docs/PROJECT_PLAN.md §7.5, ADR-005). Ollama runs the model locally, for free.
+    embedding_provider: Literal["ollama"] = "ollama"
+    embedding_model: str = "bge-m3"
+    embedding_url: str = "http://localhost:11434"
+    embedding_batch_size: int = Field(default=16, ge=1, le=256)
+    embedding_timeout_seconds: float = Field(default=120.0, gt=0)
+
     @field_validator("crawl_user_agent", mode="before")
     @classmethod
     def default_if_blank(cls, value: object) -> object:
         return DEFAULT_USER_AGENT if value in (None, "") else value
+
+    @field_validator("embedding_model", mode="before")
+    @classmethod
+    def default_model_if_blank(cls, value: object) -> object:
+        return "bge-m3" if value in (None, "") else value
 
 
 @lru_cache

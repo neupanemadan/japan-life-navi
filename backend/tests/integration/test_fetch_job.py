@@ -207,8 +207,10 @@ async def test_follow_pdfs_creates_documents_and_queues_fetches(
     docs = await _pdf_docs(session)
     assert set(docs) == {PDF_A, PDF_B}
     queued = ctx["redis"].jobs
-    assert sorted(args for _, args in queued.values()) == sorted((i,) for i in docs.values())
-    assert {name for name, _ in queued.values()} == {"fetch_document"}
+    pdf_jobs = sorted(args for name, args in queued.values() if name == "fetch_document")
+    assert pdf_jobs == sorted((i,) for i in docs.values())
+    page = await _document(session)
+    assert [args for name, args in queued.values() if name == "index_document"] == [(page.id,)]
 
 
 async def test_unchanged_page_still_queues_known_pdfs(
@@ -236,7 +238,7 @@ async def test_source_without_follow_pdfs_ignores_links(
     await fetch_source(ctx, source_id)
 
     assert await _pdf_docs(session) == {}
-    assert ctx["redis"].jobs == {}
+    assert [name for name, _ in ctx["redis"].jobs.values()] == ["index_document"]  # page only
 
 
 async def test_fetch_document_parses_the_pdf(
@@ -403,3 +405,26 @@ async def test_reparse_skips_a_broken_pdf_and_continues(
     await session.commit()
 
     assert await reparse_all(session, ctx["storage"]) == (1, 1)
+
+
+async def test_new_content_queues_indexing_once_per_content(
+    session: AsyncSession, ctx: dict[str, Any], router: respx.MockRouter
+) -> None:
+    source_id = await _add_source(session)
+    route = router.get(URL)
+    route.side_effect = [
+        httpx.Response(200, content="<h1>版1</h1>".encode(), headers={"ETag": '"1"'}),
+        httpx.Response(304),
+        httpx.Response(200, content="<h1>版2</h1>".encode(), headers={"ETag": '"2"'}),
+    ]
+
+    for _ in range(3):
+        await fetch_source(ctx, source_id)
+
+    doc = await _document(session)
+    index_jobs = [
+        job_id for job_id, (name, _) in ctx["redis"].jobs.items() if name == "index_document"
+    ]
+    assert len(index_jobs) == 2  # version 1 and version 2; nothing for the 304
+    assert doc.content_hash is not None
+    assert f"index:{doc.id}:{doc.content_hash[:16]}" in index_jobs

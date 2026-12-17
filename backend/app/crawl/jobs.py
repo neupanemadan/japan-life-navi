@@ -5,7 +5,8 @@
 - fetch_document(document_id): a PDF found on a source page with `follow_pdfs: true`.
 
 Each job fetches politely, stores the raw bytes, parses them and updates the document row.
-A content change writes a new version and flags the document for re-indexing (changes.py).
+A content change writes a new version, flags the document for re-indexing (changes.py) and
+queues index_document (app/index/indexer.py), so the search index follows the daily crawl.
 A source page with follow_pdfs also queues a fetch for every PDF it links to, including PDFs
 found on earlier days, so they are re-checked daily even when the page itself is unchanged.
 """
@@ -44,6 +45,20 @@ def fetch_job_id(source_id: int, day: date) -> str:
 def fetch_document_job_id(document_id: int, day: date) -> str:
     """Idempotency key: one fetch per discovered PDF per (Tokyo) day."""
     return f"fetch-doc:{document_id}:{day.isoformat()}"
+
+
+def index_job_id(document_id: int, content_hash: str) -> str:
+    """Idempotency key: one indexing job per document content."""
+    return f"index:{document_id}:{content_hash[:16]}"
+
+
+async def _queue_index(ctx: dict[str, Any], doc: Document) -> None:
+    if doc.content_hash is None:
+        return
+    queue: JobQueue = ctx["redis"]
+    await queue.enqueue_job(
+        "index_document", doc.id, _job_id=index_job_id(doc.id, doc.content_hash)
+    )
 
 
 def today_tokyo() -> date:
@@ -152,6 +167,8 @@ async def fetch_source(ctx: dict[str, Any], source_id: int) -> str:
 
         fetched = await refresh_document(ctx, session, doc)
         await session.commit()
+        if fetched.changed:
+            await _queue_index(ctx, doc)
 
         if source.follow_pdfs and fetched.result.outcome in ("ok", "not_modified"):
             queued = await _queue_pdfs(ctx, session, source, fetched)
@@ -170,6 +187,8 @@ async def fetch_document(ctx: dict[str, Any], document_id: int) -> str:
             return "skipped"
         fetched = await refresh_document(ctx, session, doc)
         await session.commit()
+        if fetched.changed:
+            await _queue_index(ctx, doc)
     return fetched.result.outcome
 
 

@@ -6,6 +6,7 @@ In production this is replaced by an EventBridge schedule (plan §7.4)."""
 from datetime import timedelta, timezone
 from typing import Any, ClassVar
 
+import httpx
 from arq import cron, func
 from arq.connections import RedisSettings
 from arq.cron import CronJob
@@ -17,6 +18,8 @@ from app.crawl.fetcher import Fetcher, build_client
 from app.crawl.jobs import daily_crawl, fetch_document, fetch_source
 from app.crawl.storage import LocalStorage
 from app.db.session import create_engine, create_sessionmaker
+from app.index.embeddings import build_embedder
+from app.index.indexer import index_document_job
 from app.observability.logging import configure_logging, get_logger
 
 
@@ -34,11 +37,14 @@ async def startup(ctx: dict[str, Any]) -> None:
         max_bytes=settings.crawl_max_bytes,
     )
     ctx["storage"] = LocalStorage(settings.storage_dir)
+    ctx["embed_http"] = httpx.AsyncClient(timeout=settings.embedding_timeout_seconds)
+    ctx["embedder"] = build_embedder(settings, ctx["embed_http"])
     get_logger(__name__).info("worker_started", storage=str(settings.storage_dir))
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
     await ctx["http"].aclose()
+    await ctx["embed_http"].aclose()
     await ctx["engine"].dispose()
 
 
@@ -47,6 +53,8 @@ class WorkerSettings:
     functions: ClassVar[list[Function | WorkerCoroutine]] = [
         func(fetch_source, max_tries=1, timeout=timedelta(minutes=10)),
         func(fetch_document, max_tries=1, timeout=timedelta(minutes=10)),
+        # Raises Retry when the embedding service is down: 3 tries, a minute apart.
+        func(index_document_job, name="index_document", max_tries=3, timeout=timedelta(minutes=10)),
     ]
     # Japan has no daylight saving time, so a fixed UTC+9 offset is exact.
     timezone = timezone(timedelta(hours=9), "JST")

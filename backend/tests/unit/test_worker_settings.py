@@ -7,7 +7,7 @@ from app.workers.settings import WorkerSettings
 
 def test_worker_runs_the_fetch_jobs() -> None:
     names = {getattr(f, "name", None) for f in WorkerSettings.functions}
-    assert names == {fetch_source.__name__, fetch_document.__name__}
+    assert names == {fetch_source.__name__, fetch_document.__name__, "index_document"}
 
 
 def test_daily_crawl_runs_once_a_day_on_tokyo_time() -> None:

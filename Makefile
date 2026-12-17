@@ -1,16 +1,19 @@
 .DEFAULT_GOAL := help
 BACKEND := cd backend &&
 
-.PHONY: help up down migrate seed crawl parse worker test lint
+.PHONY: help up down model migrate seed crawl parse index worker test lint
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
 
-up: ## Start Postgres, Redis and the api in Docker
-	docker compose up -d --build --wait
+up: ## Start Postgres, Redis, Ollama, the api and the worker in Docker
+	docker compose --profile embeddings up -d --build --wait
 
 down: ## Stop all containers (data is kept)
-	docker compose down
+	docker compose --profile embeddings down
+
+model: ## Download the embedding model into Ollama once (~1.2 GB)
+	docker compose --profile embeddings exec ollama ollama pull bge-m3
 
 migrate: ## Apply database migrations (alembic upgrade head)
 	$(BACKEND) uv run alembic upgrade head
@@ -23,6 +26,9 @@ crawl: ## Queue today's fetch for every enabled source, then run the worker unti
 
 parse: ## Re-parse every stored page from raw storage (no network)
 	$(BACKEND) uv run python -m app.parse.reparse
+
+index: ## Chunk and embed new or changed documents (ARGS=--all rebuilds everything)
+	$(BACKEND) uv run python -m app.index.run $(ARGS)
 
 worker: ## Run the ingestion worker (keeps running; queues the daily crawl)
 	$(BACKEND) uv run arq app.workers.settings.WorkerSettings

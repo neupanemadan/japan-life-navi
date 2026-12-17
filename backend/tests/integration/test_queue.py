@@ -19,8 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.crawl.fetcher import Fetcher
 from app.crawl.jobs import enqueue_fetch_all, fetch_source
 from app.crawl.storage import LocalStorage
-from app.db.models import Document, Source
+from app.db.models import Chunk, Document, Source
 from app.db.session import create_engine, create_sessionmaker
+from app.index.indexer import index_document_job
+from tests.fakes import FakeEmbedder
 
 SITE = "https://www.isa.go.jp"
 QUEUE = "test:crawl"
@@ -59,6 +61,7 @@ async def ctx(db_url: str, tmp_path: Path) -> AsyncIterator[dict[str, Any]]:
             "sessionmaker": create_sessionmaker(engine),
             "fetcher": Fetcher(client, user_agent="TestBot/1.0 (test)", sleep=_no_sleep),
             "storage": LocalStorage(tmp_path),
+            "embedder": FakeEmbedder(),
         }
     await engine.dispose()
 
@@ -86,7 +89,7 @@ async def test_enqueue_is_idempotent_and_worker_fetches_all(
     assert await enqueue_fetch_all(redis, session, DAY) == (0, 2)  # same day: already queued
 
     worker = Worker(
-        [func(fetch_source, max_tries=1)],
+        [func(fetch_source, max_tries=1), func(index_document_job, name="index_document")],
         redis_pool=redis,
         queue_name=QUEUE,
         burst=True,
@@ -94,7 +97,7 @@ async def test_enqueue_is_idempotent_and_worker_fetches_all(
         handle_signals=False,
         poll_delay=0.01,
     )
-    assert await worker.run_check() == 2
+    assert await worker.run_check() == 4  # 2 fetches, then 2 indexing jobs they queued
 
     assert await enqueue_fetch_all(redis, session, DAY) == (0, 2)  # results kept: still deduped
     session.expire_all()
@@ -103,3 +106,8 @@ async def test_enqueue_is_idempotent_and_worker_fetches_all(
         ("a.html", 200),
         ("b.html", 200),
     ]
+    for d in docs:
+        assert not d.needs_reindex
+    chunks = (await session.scalars(select(Chunk).order_by(Chunk.document_id))).all()
+    assert [c.text for c in chunks] == ["page", "page"]
+    assert all(c.embedding is not None for c in chunks)
