@@ -51,6 +51,10 @@ services:
       STORAGE_DIR: /app/storage
       CRAWL_USER_AGENT: ${CRAWL_USER_AGENT:-}
       CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-3}
+      CRAWL_DAILY_HOUR: ${CRAWL_DAILY_HOUR:-5}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      EMBEDDING_URL: http://ollama:11434
     volumes:
       - raw-storage:/app/storage
     healthcheck:
@@ -65,6 +69,22 @@ services:
       redis:
         condition: service_healthy
 
+  # Local embedding model (ADR-005). In the "embeddings" profile so that `docker compose up`
+  # alone (used by CI) does not download it; `make up` includes it, `make model` pulls bge-m3.
+  ollama:
+    image: ollama/ollama:${OLLAMA_VERSION:-0.40.23}
+    profiles: ["embeddings"]
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   db-data:
   raw-storage:
+  ollama-models:
