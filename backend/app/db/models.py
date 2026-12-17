@@ -133,6 +133,10 @@ class Chunk(Base):
     )
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
     token_count: Mapped[int | None] = mapped_column(Integer)
+    # PDF page the chunk comes from (1-based), for citations; None for HTML.
+    page: Mapped[int | None] = mapped_column(Integer)
+    # Model that produced `embedding`; vectors from different models are not comparable.
+    embedding_model: Mapped[str | None] = mapped_column(Text)
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 
