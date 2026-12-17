@@ -32,11 +32,13 @@ Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`.
 
 ```bash
 cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
-make up                       # Postgres + pgvector, Redis, api
+make up                       # Postgres + pgvector, Redis, Ollama, api, worker
+make model                    # download the embedding model once (bge-m3, ~1.2 GB)
 make seed                     # run migrations, load data/sources.yaml
 make crawl                    # fetch every enabled source once, plus linked PDFs when follow_pdfs: true
                               # (polite: robots.txt, 3 s per host)
 make parse                    # re-parse stored pages after a parser change (no network)
+make index                    # chunk and embed new or changed documents (ARGS=--all: everything)
 make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
 curl localhost:8000/health    # {"status":"ok"}
 ```
@@ -83,6 +85,8 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | httpx (crawler) | 0.29 |
 | selectolax (HTML parser, Lexbor) | 1.0 |
 | pdfplumber (PDF parser, MIT) | 0.11 |
+| Ollama (local embeddings) | 0.40.23 |
+| Embedding model | bge-m3 (1024 dimensions) |
 
 ## Disclaimer
 
