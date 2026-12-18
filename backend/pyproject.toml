@@ -20,6 +20,8 @@ dependencies = [
     "selectolax>=1.0.2",
     "sqlalchemy[asyncio]>=2.1.10",
     "structlog>=26.1.0",
+    "sudachidict-core>=20261015",
+    "sudachipy>=0.7.0",
     "uvicorn[standard]>=0.56.0",
 ]
 
@@ -57,6 +59,11 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
+
+# SudachiPy ships a .pyi stub but no py.typed marker: read the stub anyway.
+[[tool.mypy.overrides]]
+module = ["sudachipy", "sudachipy.*"]
+follow_untyped_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
