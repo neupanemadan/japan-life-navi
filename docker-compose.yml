@@ -32,6 +32,9 @@ services:
       LOG_JSON: "true"
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jln}:${POSTGRES_PASSWORD:-jln}@db:5432/${POSTGRES_DB:-jln}
       REDIS_URL: redis://redis:6379/0
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      EMBEDDING_URL: http://ollama:11434
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

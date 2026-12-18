@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     embedding_url: str = "http://localhost:11434"
     embedding_batch_size: int = Field(default=16, ge=1, le=256)
     embedding_timeout_seconds: float = Field(default=120.0, gt=0)
+    # A search waits at most this long for the query embedding, then uses keywords only.
+    search_embedding_timeout_seconds: float = Field(default=10.0, gt=0)
 
     @field_validator("crawl_user_agent", mode="before")
     @classmethod
