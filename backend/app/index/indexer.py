@@ -1,7 +1,8 @@
 """Build chunks and vectors for documents (docs/PROJECT_PLAN.md §7.5, ADR-005).
 
 `make index` indexes every document that needs it: new or changed (`needs_reindex`), or
-indexed with a different embedding model. `make index ARGS=--all` rebuilds everything.
+indexed with a different embedding model or before keyword tokens existed.
+`make index ARGS=--all` rebuilds everything.
 The worker also indexes a document right after a fetch finds new content.
 
 For one document: re-parse the stored raw bytes (sections keep heading paths and PDF pages),
@@ -22,6 +23,7 @@ from app.db.models import Chunk, Document
 from app.index.chunker import Chunk as TextChunk
 from app.index.chunker import chunk_sections
 from app.index.embeddings import Embedder, EmbeddingError
+from app.index.tokenize import token_string
 from app.observability.logging import get_logger
 from app.parse.document import parse_raw
 
@@ -62,6 +64,7 @@ async def index_document(
             ordinal=c.ordinal,
             heading_path=PATH_SEPARATOR.join(c.heading_path) or None,
             text=c.text,
+            text_ja_tokens=token_string(" ".join((*c.heading_path, c.text))),
             page=c.page,
             embedding=vector,
             embedding_model=embedder.model,
@@ -92,10 +95,14 @@ async def documents_to_index(
 ) -> list[int]:
     query = select(Document.id).where(Document.raw_sha256.is_not(None)).order_by(Document.id)
     if not all_documents:
-        other_model = select(Chunk.document_id).where(
-            or_(Chunk.embedding_model.is_(None), Chunk.embedding_model != model)
+        outdated = select(Chunk.document_id).where(
+            or_(
+                Chunk.embedding_model.is_(None),
+                Chunk.embedding_model != model,
+                Chunk.text_ja_tokens.is_(None),  # indexed before keyword search existed
+            )
         )
-        query = query.where(or_(Document.needs_reindex, Document.id.in_(other_model)))
+        query = query.where(or_(Document.needs_reindex, Document.id.in_(outdated)))
     return list((await session.scalars(query)).all())
 
 

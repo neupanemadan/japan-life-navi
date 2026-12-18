@@ -41,6 +41,8 @@ make parse                    # re-parse stored pages after a parser change (no 
 make index                    # chunk and embed new or changed documents (ARGS=--all: everything)
 make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
 curl localhost:8000/health    # {"status":"ok"}
+curl -X POST localhost:8000/api/search -H 'content-type: application/json' \
+     -d '{"query": "国民年金への切替"}'   # hybrid search (keyword + vector)
 ```
 
 Run `make` to list all commands.
@@ -61,6 +63,13 @@ Database tests need a database they can wipe:
 docker compose exec db psql -U jln -c "CREATE DATABASE jln_test"
 TEST_DATABASE_URL=postgresql+asyncpg://jln:jln@localhost:5432/jln_test \
 TEST_REDIS_URL=redis://localhost:6379/15 make test     # Redis DB 15 is flushed by the tests
+```
+
+Search quality with the real embedding model (after `make up && make model`); without it, the
+cross-language sample queries are skipped:
+
+```bash
+TEST_EMBEDDING_URL=http://localhost:11434 make test    # plus the two variables above
 ```
 
 New migration after changing `backend/app/db/models.py`:
@@ -87,6 +96,7 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | pdfplumber (PDF parser, MIT) | 0.11 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
+| SudachiPy / SudachiDict core (Japanese keywords) | 0.7 / 20261015 |
 
 ## Disclaimer
 

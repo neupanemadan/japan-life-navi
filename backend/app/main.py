@@ -3,13 +3,16 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
 from app.api.health import database_check, redis_check
 from app.api.health import router as health_router
+from app.api.search import router as search_router
 from app.config import Settings, get_settings
-from app.db.session import create_engine
+from app.db.session import create_engine, create_sessionmaker
+from app.index.embeddings import build_embedder
 from app.observability.logging import configure_logging, get_logger
 
 
@@ -22,6 +25,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_engine(settings.database_url)
         redis: Redis = Redis.from_url(settings.redis_url)
+        embed_http = httpx.AsyncClient(timeout=settings.search_embedding_timeout_seconds)
+        app.state.sessionmaker = create_sessionmaker(engine)
+        app.state.embedder = build_embedder(settings, embed_http)
         app.state.ready_checks = {
             "database": database_check(engine),
             "redis": redis_check(redis),
@@ -31,12 +37,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await redis.aclose()
+            await embed_http.aclose()
             await engine.dispose()
             log.info("shutdown")
 
     app = FastAPI(title="Japan Life Navi", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.include_router(health_router)
+    app.include_router(search_router)
     return app
 
 
