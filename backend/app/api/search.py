@@ -13,7 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.crawl.sources import Topic
 from app.index.embeddings import Embedder
-from app.search.hybrid import MAX_RESULTS, hybrid_search
+from app.llm.client import LLM
+from app.search.hybrid import MAX_RESULTS
+from app.search.pipeline import search as run_search
+from app.search.rerank import Reranker
 
 router = APIRouter(prefix="/api", tags=["search"])
 
@@ -22,7 +25,7 @@ Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 
 class SearchRequest(BaseModel):
     query: Query
-    lang: Literal["ja", "en"] | None = None  # used by query rewriting (Day 10)
+    lang: Literal["ja", "en"] | None = None  # detected when not given
     topic: Topic | None = None
     limit: int = Field(default=MAX_RESULTS, ge=1, le=MAX_RESULTS)
 
@@ -48,6 +51,8 @@ class SearchResponse(BaseModel):
     query: str
     results: list[PassageOut]
     vector_search: bool  # False: the embedding service was down, keyword results only
+    rewritten_query: str | None  # Japanese search text used for an English question
+    reranker: str
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -61,15 +66,39 @@ def get_embedder(request: Request) -> Embedder:
     return embedder
 
 
+def get_rewriter(request: Request) -> LLM | None:
+    """The LLM for rewriting English questions, or None when QUERY_REWRITE is off."""
+    llm: LLM | None = request.app.state.rewriter
+    return llm
+
+
+def get_reranker(request: Request) -> Reranker:
+    reranker: Reranker = request.app.state.reranker
+    return reranker
+
+
 @router.post("/search")
 async def search(
     body: SearchRequest,
     session: Annotated[AsyncSession, Depends(get_session)],
     embedder: Annotated[Embedder, Depends(get_embedder)],
+    rewriter: Annotated[LLM | None, Depends(get_rewriter)],
+    reranker: Annotated[Reranker, Depends(get_reranker)],
 ) -> SearchResponse:
-    result = await hybrid_search(session, embedder, body.query, body.topic, body.limit)
+    result = await run_search(
+        session,
+        embedder,
+        body.query,
+        topic=body.topic,
+        limit=body.limit,
+        lang=body.lang,
+        rewriter=rewriter,
+        reranker=reranker,
+    )
     return SearchResponse(
         query=body.query,
         results=[PassageOut(**p.__dict__) for p in result.passages],
         vector_search=result.vector_search,
+        rewritten_query=result.rewritten_query,
+        reranker=result.reranker,
     )

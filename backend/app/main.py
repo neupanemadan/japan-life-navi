@@ -13,7 +13,9 @@ from app.api.search import router as search_router
 from app.config import Settings, get_settings
 from app.db.session import create_engine, create_sessionmaker
 from app.index.embeddings import build_embedder
+from app.llm.client import build_llm
 from app.observability.logging import configure_logging, get_logger
+from app.search.rerank import build_reranker
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -28,6 +30,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         embed_http = httpx.AsyncClient(timeout=settings.search_embedding_timeout_seconds)
         app.state.sessionmaker = create_sessionmaker(engine)
         app.state.embedder = build_embedder(settings, embed_http)
+        llm_http = httpx.AsyncClient(timeout=settings.llm_timeout_seconds)
+        llm = build_llm(settings, llm_http)
+        app.state.rewriter = llm if settings.query_rewrite else None
+        app.state.reranker = build_reranker(settings, llm)
         app.state.ready_checks = {
             "database": database_check(engine),
             "redis": redis_check(redis),
@@ -38,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await redis.aclose()
             await embed_http.aclose()
+            await llm_http.aclose()
             await engine.dispose()
             log.info("shutdown")
 
