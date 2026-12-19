@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_USER_AGENT = "JapanLifeNaviBot/0.1 (+https://github.com/neupanemadan/japan-life-navi)"
@@ -44,15 +44,28 @@ class Settings(BaseSettings):
     # A search waits at most this long for the query embedding, then uses keywords only.
     search_embedding_timeout_seconds: float = Field(default=10.0, gt=0)
 
+    # LLM (ADR-007). A free local model in Ollama by default; an API provider can be added.
+    llm_provider: Literal["ollama"] = "ollama"
+    llm_model: str = "qwen2.5:7b"
+    llm_url: str = "http://localhost:11434"
+    llm_timeout_seconds: float = Field(default=60.0, gt=0)
+    # English questions are rewritten into a Japanese search query (plan §8.1).
+    query_rewrite: bool = True
+    # none: hybrid order; local: the local LLM reorders the top passages (ADR-007).
+    reranker: Literal["none", "local"] = "none"
+
     @field_validator("crawl_user_agent", mode="before")
     @classmethod
     def default_if_blank(cls, value: object) -> object:
         return DEFAULT_USER_AGENT if value in (None, "") else value
 
-    @field_validator("embedding_model", mode="before")
+    @field_validator("embedding_model", "llm_provider", "llm_model", "reranker", mode="before")
     @classmethod
-    def default_model_if_blank(cls, value: object) -> object:
-        return "bge-m3" if value in (None, "") else value
+    def default_if_empty(cls, value: object, info: ValidationInfo) -> object:
+        """A blank value in .env (e.g. `LLM_MODEL=`) means the default, not an empty string."""
+        if value in (None, ""):
+            return cls.model_fields[info.field_name or ""].default
+        return value
 
 
 @lru_cache
