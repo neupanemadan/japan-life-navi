@@ -34,11 +34,13 @@ Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`.
 cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
 make up                       # Postgres + pgvector, Redis, Ollama, api, worker
 make model                    # download the embedding model once (bge-m3, ~1.2 GB)
+make llm                      # download the local LLM once (qwen2.5:7b, ~4.7 GB)
 make seed                     # run migrations, load data/sources.yaml
 make crawl                    # fetch every enabled source once, plus linked PDFs when follow_pdfs: true
                               # (polite: robots.txt, 3 s per host)
 make parse                    # re-parse stored pages after a parser change (no network)
 make index                    # chunk and embed new or changed documents (ARGS=--all: everything)
+make eval-retrieval           # recall@5, MRR, ablation table in eval/results (see eval/README.md)
 make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
 curl localhost:8000/health    # {"status":"ok"}
 curl -X POST localhost:8000/api/search -H 'content-type: application/json' \
@@ -97,6 +99,7 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
 | SudachiPy / SudachiDict core (Japanese keywords) | 0.7 / 20261015 |
+| Local LLM (query rewrite, rerank) | qwen2.5:7b on Ollama |
 
 ## Disclaimer
 

@@ -35,6 +35,11 @@ services:
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-ollama}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
       EMBEDDING_URL: http://ollama:11434
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
+      LLM_URL: http://ollama:11434
+      QUERY_REWRITE: ${QUERY_REWRITE:-true}
+      RERANKER: ${RERANKER:-none}
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

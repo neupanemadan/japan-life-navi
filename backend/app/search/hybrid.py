@@ -53,6 +53,8 @@ class SearchResult:
     passages: list[Passage]
     vector_search: bool  # False when the embedding service could not be reached
     query_tokens: list[str]
+    rewritten_query: str | None = None  # Japanese search text used for an English question
+    reranker: str = "none"
 
 
 def rrf(rankings: Sequence[Sequence[int]], k: int = RRF_K) -> list[tuple[int, float]]:
@@ -152,17 +154,33 @@ async def hybrid_search(
     query: str,
     topic: str | None = None,
     limit: int = MAX_RESULTS,
+    *,
+    extra_query: str | None = None,
+    use_keyword: bool = True,
+    use_vector: bool = True,
 ) -> SearchResult:
-    words = tokens(query)
-    kw = await keyword_ids(session, words, topic)
+    """`extra_query`, e.g. a Japanese rewrite of an English question, adds its words to the
+    keyword search and its own vector list to the fusion. `use_keyword` / `use_vector` turn
+    one side off (for the ablation table)."""
+    texts = [query, *([extra_query] if extra_query else [])]
+    words = list(dict.fromkeys(w for t in texts for w in tokens(t)))
+    kw = await keyword_ids(session, words, topic) if use_keyword else []
     vector_ok = True
-    try:
-        [vector] = await embedder.embed([query])
-        vec = await vector_ids(session, vector, embedder.model, topic)
-    except EmbeddingError as exc:
-        log.warning("vector_search_unavailable", error=str(exc))
-        vec, vector_ok = [], False
-    fused = rrf([kw, vec])[:limit]
+    vec_lists: list[list[int]] = []
+    if use_vector:
+        try:
+            vectors = await embedder.embed(texts)
+            for vector in vectors:
+                vec_lists.append(await vector_ids(session, vector, embedder.model, topic))
+        except EmbeddingError as exc:
+            log.warning("vector_search_unavailable", error=str(exc))
+            vec_lists, vector_ok = [], False
+    fused = rrf([kw, *vec_lists])[:limit]
+    vec_best: dict[int, int] = {}
+    for ids in vec_lists:
+        for rank, i in enumerate(ids, start=1):
+            vec_best[i] = min(rank, vec_best.get(i, rank))
+    vec = sorted(vec_best, key=lambda i: vec_best[i])
     passages = await _passages(session, fused, kw, vec)
     log.info(
         "search",
@@ -171,5 +189,6 @@ async def hybrid_search(
         vector_hits=len(vec),
         results=len(passages),
         vector_search=vector_ok,
+        rewritten=extra_query is not None,
     )
-    return SearchResult(passages, vector_ok, words)
+    return SearchResult(passages, vector_ok and use_vector, words)
