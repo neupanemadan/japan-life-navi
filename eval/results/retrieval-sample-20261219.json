@@ -1,0 +1,773 @@
+{
+  "meta": {
+    "date": "2026-12-19 01:43 UTC",
+    "corpus": "sample pages (tests/fixtures), not the real crawl",
+    "questions": "10 from eval/questions.sample.jsonl",
+    "embedding model": "bge-m3",
+    "LLM (rewrite, rerank)": "qwen2.5:7b",
+    "commit": "e64c5b9"
+  },
+  "variants": [
+    {
+      "variant": "vector only",
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "seconds_per_question": 0.06582120839739218,
+      "skipped": null,
+      "questions": [
+        {
+          "id": "s01",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.09908291700412519,
+          "rewritten_query": null
+        },
+        {
+          "id": "s02",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf"
+          ],
+          "seconds": 0.05144016700796783,
+          "rewritten_query": null
+        },
+        {
+          "id": "s03",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.05715991699253209,
+          "rewritten_query": null
+        },
+        {
+          "id": "s04",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.04517104200203903,
+          "rewritten_query": null
+        },
+        {
+          "id": "s05",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.08526616700692102,
+          "rewritten_query": null
+        },
+        {
+          "id": "s06",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.09483433299465105,
+          "rewritten_query": null
+        },
+        {
+          "id": "s07",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.05237449999549426,
+          "rewritten_query": null
+        },
+        {
+          "id": "s08",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.06812337497831322,
+          "rewritten_query": null
+        },
+        {
+          "id": "s09",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.052482541010249406,
+          "rewritten_query": null
+        },
+        {
+          "id": "s10",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.05227712498162873,
+          "rewritten_query": null
+        }
+      ]
+    },
+    {
+      "variant": "keyword only",
+      "recall_at_5": 0.5,
+      "mrr": 0.5,
+      "seconds_per_question": 0.003401483193738386,
+      "skipped": null,
+      "questions": [
+        {
+          "id": "s01",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.007511834002798423,
+          "rewritten_query": null
+        },
+        {
+          "id": "s02",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf"
+          ],
+          "seconds": 0.005961624992778525,
+          "rewritten_query": null
+        },
+        {
+          "id": "s03",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.0036393329792190343,
+          "rewritten_query": null
+        },
+        {
+          "id": "s04",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 0.004083000007085502,
+          "rewritten_query": null
+        },
+        {
+          "id": "s05",
+          "lang": "ja",
+          "recall": 0.0,
+          "reciprocal_rank": 0.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf"
+          ],
+          "seconds": 0.0031497910094913095,
+          "rewritten_query": null
+        },
+        {
+          "id": "s06",
+          "lang": "en",
+          "recall": 0.0,
+          "reciprocal_rank": 0.0,
+          "top": [],
+          "seconds": 0.0021726659906562418,
+          "rewritten_query": null
+        },
+        {
+          "id": "s07",
+          "lang": "en",
+          "recall": 0.0,
+          "reciprocal_rank": 0.0,
+          "top": [],
+          "seconds": 0.0015848749899305403,
+          "rewritten_query": null
+        },
+        {
+          "id": "s08",
+          "lang": "en",
+          "recall": 0.0,
+          "reciprocal_rank": 0.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.0024028749903663993,
+          "rewritten_query": null
+        },
+        {
+          "id": "s09",
+          "lang": "en",
+          "recall": 0.0,
+          "reciprocal_rank": 0.0,
+          "top": [],
+          "seconds": 0.001534332986921072,
+          "rewritten_query": null
+        },
+        {
+          "id": "s10",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.001974499988136813,
+          "rewritten_query": null
+        }
+      ]
+    },
+    {
+      "variant": "hybrid (RRF)",
+      "recall_at_5": 1.0,
+      "mrr": 0.8833333333333334,
+      "seconds_per_question": 0.0750199375062948,
+      "skipped": null,
+      "questions": [
+        {
+          "id": "s01",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.048332791979191825,
+          "rewritten_query": null
+        },
+        {
+          "id": "s02",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.05855479202000424,
+          "rewritten_query": null
+        },
+        {
+          "id": "s03",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.047390708001330495,
+          "rewritten_query": null
+        },
+        {
+          "id": "s04",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 0.036085333005758,
+          "rewritten_query": null
+        },
+        {
+          "id": "s05",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.046769167005550116,
+          "rewritten_query": null
+        },
+        {
+          "id": "s06",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.06197337500634603,
+          "rewritten_query": null
+        },
+        {
+          "id": "s07",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.04936600002110936,
+          "rewritten_query": null
+        },
+        {
+          "id": "s08",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 0.5,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.26294870901620016,
+          "rewritten_query": null
+        },
+        {
+          "id": "s09",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.09019416599767283,
+          "rewritten_query": null
+        },
+        {
+          "id": "s10",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.04858433300978504,
+          "rewritten_query": null
+        }
+      ]
+    },
+    {
+      "variant": "hybrid + rewrite",
+      "recall_at_5": 1.0,
+      "mrr": 0.9333333333333333,
+      "seconds_per_question": 2.8034838249965106,
+      "skipped": null,
+      "questions": [
+        {
+          "id": "s01",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.049761375004891306,
+          "rewritten_query": null
+        },
+        {
+          "id": "s02",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 0.06174079197808169,
+          "rewritten_query": null
+        },
+        {
+          "id": "s03",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 0.10761620799894445,
+          "rewritten_query": null
+        },
+        {
+          "id": "s04",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 0.09082279200083576,
+          "rewritten_query": null
+        },
+        {
+          "id": "s05",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 0.3333333333333333,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 0.0401072499807924,
+          "rewritten_query": null
+        },
+        {
+          "id": "s06",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 12.002212874998804,
+          "rewritten_query": "雇用契約終了後の届出期間 在留 更新 許可 申請 通知"
+        },
+        {
+          "id": "s07",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html"
+          ],
+          "seconds": 4.876394291990437,
+          "rewritten_query": "雇用保険から失業給付の受給 給付金 申請 手当"
+        },
+        {
+          "id": "s08",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 3.48547245800728,
+          "rewritten_query": "国民年金への切替 退職 厚生年金 移行 給付開始 加入 停止"
+        },
+        {
+          "id": "s09",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 4.232356624997919,
+          "rewritten_query": "在留期間更新許可申請 在留資格 在留期間延長 在留期間変更 在留期間更新手続き"
+        },
+        {
+          "id": "s10",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 3.0883535830071196,
+          "rewritten_query": "離境前に確定申告が必要か 税金 提出 手続き 期限"
+        }
+      ]
+    },
+    {
+      "variant": "hybrid + rewrite + rerank",
+      "recall_at_5": 1.0,
+      "mrr": 0.95,
+      "seconds_per_question": 17.042840866494224,
+      "skipped": null,
+      "questions": [
+        {
+          "id": "s01",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 0.5,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 15.0473625829909,
+          "rewritten_query": null
+        },
+        {
+          "id": "s02",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/tax_english.html"
+          ],
+          "seconds": 14.37242258299375,
+          "rewritten_query": null
+        },
+        {
+          "id": "s03",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 13.201460207987111,
+          "rewritten_query": null
+        },
+        {
+          "id": "s04",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 16.35094645799836,
+          "rewritten_query": null
+        },
+        {
+          "id": "s05",
+          "lang": "ja",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+          ],
+          "seconds": 14.837678665993735,
+          "rewritten_query": null
+        },
+        {
+          "id": "s06",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 20.595790082996245,
+          "rewritten_query": "雇用契約終了後の届出期間 在留期間 更新 許可申請 通知 期限 法務省"
+        },
+        {
+          "id": "s07",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html"
+          ],
+          "seconds": 19.58529558297596,
+          "rewritten_query": "雇用保険から失業給付の受給 給付金 申請 手当"
+        },
+        {
+          "id": "s08",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 18.650857250002446,
+          "rewritten_query": "国民年金への切替 退職 厚生年金 移行 給付開始 加入 停止"
+        },
+        {
+          "id": "s09",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+          ],
+          "seconds": 19.755692542006727,
+          "rewritten_query": "在留期間更新許可申請 在留資格 在留期間延長 在留期間変更 在留期間更新手続き"
+        },
+        {
+          "id": "s10",
+          "lang": "en",
+          "recall": 1.0,
+          "reciprocal_rank": 1.0,
+          "top": [
+            "https://www.isa.go.jp/test/corpus/tax_english.html",
+            "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html",
+            "https://www.isa.go.jp/test/corpus/renewal.pdf",
+            "https://www.isa.go.jp/test/corpus/immigration_notification.html",
+            "https://www.isa.go.jp/test/corpus/no_update_date.html"
+          ],
+          "seconds": 18.03090270899702,
+          "rewritten_query": "離境前に確定申告が必要か 税金 提出 手続き 期限"
+        }
+      ]
+    }
+  ]
+}
