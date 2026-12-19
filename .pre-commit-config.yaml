@@ -20,6 +20,13 @@ repos:
 
   - repo: local
     hooks:
+      # eval/ scripts import the backend, so they are linted from backend/ with its settings.
+      - id: ruff-eval
+        name: ruff (eval)
+        language: system
+        entry: bash -c 'cd backend && uv run ruff check --fix ../eval && uv run ruff format ../eval'
+        files: ^eval/
+        pass_filenames: false
       - id: mypy
         name: mypy (strict)
         entry: bash -c 'cd backend && uv run mypy app tests alembic'
