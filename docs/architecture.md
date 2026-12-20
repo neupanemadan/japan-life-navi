@@ -1,0 +1,178 @@
+# Architecture
+
+Draft, written on Day 12 (21 Dec 2026). It describes the code on `main` and marks what is still
+planned. The plan in [PROJECT_PLAN.md](PROJECT_PLAN.md) §2 is the target. The reasons behind each
+choice are in the [decision records](decisions/).
+
+## Overview
+
+Japan Life Navi has two runtime parts, both built from one backend image:
+
+- **api**: a FastAPI app. It serves REST under `/api`, and later MCP under `/mcp` (ADR-001).
+- **worker**: an arq worker. It crawls, parses, detects changes and indexes, on a daily schedule.
+
+They share PostgreSQL (with pgvector), Redis (the job queue) and a model server (Ollama) for
+embeddings and the LLM.
+
+```mermaid
+flowchart LR
+    subgraph clients[Clients]
+        web[Web UI<br/><i>planned M3</i>]
+        ai[AI clients via MCP<br/><i>planned M3</i>]
+        curl[HTTP clients]
+    end
+    subgraph api[api: FastAPI]
+        rest["/api/search"]
+        ask["/api/ask, /api/plan<br/><i>planned M2</i>"]
+        mcp["/mcp<br/><i>planned M3</i>"]
+    end
+    subgraph worker[worker: arq]
+        cron[daily_crawl<br/>Tokyo time]
+        fetch[fetch_source<br/>fetch_document]
+        idx[index_document]
+    end
+    pg[(PostgreSQL 16<br/>+ pgvector)]
+    redis[(Redis 7<br/>job queue)]
+    ollama[Ollama<br/>bge-m3, qwen2.5:7b]
+    gov[Official sites<br/>allowlisted go.jp]
+    files[(Raw page store<br/>storage/)]
+
+    curl --> rest
+    web -.-> ask
+    ai -.-> mcp
+    rest --> pg
+    rest --> ollama
+    cron --> redis
+    redis --> fetch
+    fetch --> gov
+    fetch --> files
+    fetch --> pg
+    fetch --> redis
+    redis --> idx
+    idx --> ollama
+    idx --> pg
+```
+
+## Components
+
+| Package | Role | Status |
+| --- | --- | --- |
+| `app/crawl` | Allowlist, polite fetcher, raw storage, PDF discovery, change detection, freshness re-check, jobs | Built (Days 3–7) |
+| `app/parse` | HTML and PDF to sections, tables, update dates, text normalisation | Built (Days 5–6) |
+| `app/index` | Chunker, embeddings, Japanese keyword tokens, indexer | Built (Days 8–9) |
+| `app/search` | Hybrid search, query rewrite, reranker, pipeline | Built (Days 9–10) |
+| `app/llm` | LLM interface with checked structured output; Ollama client | Built (Day 10) |
+| `app/evaluation` | Retrieval metrics and the ablation table | Built (Day 10) |
+| `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
+| `app/answer` | Cited answers and the claim-level citation check | Planned (Days 13–14) |
+| `app/deadlines` | Life-event rules as YAML; dates calculated in code | Planned (Day 15) |
+| `app/agent` | Situation Planner (LangGraph) | Planned (Days 16–18) |
+| `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
+| `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
+| `infra/` | Terraform for AWS | Planned (Days 28–29) |
+
+## Ingestion flow
+
+```mermaid
+sequenceDiagram
+    participant S as daily_crawl (cron)
+    participant Q as Redis queue
+    participant F as fetch_source / fetch_document
+    participant G as Official site
+    participant DB as PostgreSQL
+    participant I as index_document
+    participant O as Ollama (bge-m3)
+
+    S->>Q: one job per enabled source (job id = source + Tokyo date)
+    Q->>F: run
+    F->>G: robots.txt, then GET (3 s per host, ETag / Last-Modified)
+    G-->>F: 200, or 304 not modified
+    F->>F: save raw bytes, parse to sections, hash the clean text
+    F->>DB: update document; on a new hash: add a version with a diff, set needs_reindex
+    F->>Q: queue linked PDFs (follow_pdfs) and index_document
+    Q->>I: run
+    I->>O: embed chunks
+    I->>DB: replace the document's chunks in one transaction
+```
+
+Rules that hold across the flow:
+
+- Only allowlisted official domains are fetched. Sources come from the reviewed
+  `data/sources.yaml` (plan §7.1).
+- Each URL is fetched at most once per Tokyo day. Job ids are deterministic, so duplicates are
+  dropped by the queue.
+- Raw bytes are stored before parsing, so a parser change can re-run with `make parse` without
+  any network.
+- A change means a new hash of the normalised text, not a new date or ETag. Unchanged pages are
+  never re-embedded.
+- If embedding fails, the old chunks stay searchable, and the job retries three times, a minute
+  apart.
+
+## Query flow (`POST /api/search`)
+
+1. **Language**: any hiragana, or a majority of Japanese characters, means Japanese.
+2. **Rewrite** (English only, optional): the LLM returns a Japanese query and keywords. If the LLM
+   fails, search continues with the original question.
+3. **Keyword search**: SudachiPy tokens of both texts, Postgres full-text search, top 30.
+4. **Vector search**: bge-m3 embedding of each text, cosine search with HNSW, top 30 each. Skipped
+   if the model server is down or slower than 10 s (`vector_search: false`).
+5. **Fusion**: Reciprocal Rank Fusion with k=60, top 20. Only enabled sources are searched;
+   an optional topic filter applies.
+6. **Rerank** (optional, `RERANKER=local`): the LLM reorders the top 20. Off by default because
+   of speed.
+7. **Response**: passages with title, URL, agency, PDF page, update date and last-checked date.
+
+Planned on top (Days 13–14): `/api/ask` answers only from these passages, cites a chunk for every
+claim, checks each claim against its chunk, and re-checks cited pages older than 6 hours with
+`ensure_fresh` before answering.
+
+## Data
+
+| Table | Holds | Status |
+| --- | --- | --- |
+| `sources` | The reviewed link list. Removed links are disabled, never deleted | In use |
+| `documents` | Latest copy per URL: HTTP status, ETag, raw file, title, clean text, update date, hash, `needs_reindex` | In use |
+| `document_versions` | One row per detected change, with a short diff | In use |
+| `chunks` | Section text, heading path, PDF page, keyword tokens, 1024-dim vector, embedding model | In use |
+| `agent_runs` | Planner runs: input, steps, tokens, cost, time | Day 18 |
+| `audit_log` | MCP tool calls; arguments hashed | Day 21 |
+| `feedback` | Ratings on runs | M3 |
+
+Raw pages and PDFs are files under `storage/`, named by content hash. The database stores the path.
+
+## Trust boundaries
+
+| Boundary | Risk | Control |
+| --- | --- | --- |
+| Official sites → crawler | Hostile or broken content, redirects off-site, huge files | Allowlist on every URL and every redirect; size and time limits; robots.txt; crawled text is data |
+| Crawled text → LLM | Prompt injection inside a page | Passages are quoted in `<passage>` tags and treated as data; structured output is validated; a bad LLM result falls back to plain search |
+| User → api | Bad input, abuse | Pydantic validation (422); user text is never parsed as query syntax. Auth, scopes, rate limits and caps come on Day 19 |
+| api → LLM | Cost, slowness, outage | Local model (no spend); timeouts; every LLM step is optional. Budgets per run with the agent (Day 17) |
+| Logs | Personal data | Structured logs without request bodies; masking planned (Day 27) |
+
+## Deployment
+
+**Now (local)**: Docker Compose with `db`, `redis`, `api`, `worker`, and `ollama` in the
+`embeddings` profile. CI runs lint, strict types and tests, and starts the whole stack for health
+checks. CI never contacts government sites or downloads models.
+
+**Planned (Days 28–31)**: AWS with Terraform. The api and worker run as two ECS Fargate services
+from one image, with RDS PostgreSQL, the frontend on S3 + CloudFront, and deploys on tag through
+GitHub OIDC (plan §17).
+
+## Where the build differs from the plan
+
+| Plan | Built | Why |
+| --- | --- | --- |
+| PyMuPDF + pdfplumber | pdfplumber only | PyMuPDF is AGPL; the repo is MIT (ADR-003) |
+| LLM and embedding API | Local Ollama: bge-m3, qwen2.5:7b | No account or spend; the provider interface allows an API later (ADR-005, ADR-007) |
+| Freshness re-check by source | By document | PDFs found on a page have no source of their own (ADR-004) |
+| Reranker → top 6 | Reranks the top 20, off by default | About 15 s per question on a laptop; the gain must be measured on real sources first (ADR-007) |
+| EventBridge daily job | arq cron in the worker | Works locally; EventBridge can trigger the same job in AWS (decided with ADR on hosting) |
+
+## Open questions
+
+- Real retrieval numbers need the official source list and the evaluation questions (#22).
+- Whether the local 7B model is good enough for cited answers and the agent, or an API model is
+  needed. It will be measured by the answer evaluation on Day 14.
+- Redis in AWS: a small Fargate service or a managed one (plan §17, hosting ADR).
