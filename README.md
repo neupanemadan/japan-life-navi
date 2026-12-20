@@ -2,7 +2,35 @@
 
 **Japan Life Navi** is an open, verified source of official Japanese procedure information for foreign residents, with an AI agent that turns a person's situation into a dated, cited action plan. It works on the web and from any AI client (Claude etc.) through a remote MCP server secured with OAuth 2.1.
 
-> Status: early development. Target `v1.0`: 2027-01-10.
+> Status: in development, milestone M1 of 5 done. Target `v1.0`: 2027-01-10.
+
+## Progress
+
+| Milestone | Status |
+| --- | --- |
+| M0 Repo setup | Done |
+| M1 Ingestion + retrieval | Done (Days 2–11) |
+| M2 Answers, deadlines, agent (v0.1, v0.2) | Next |
+| M3 Auth, MCP, UI (v0.3) | Planned |
+| M4 Evaluation, security, production | Planned |
+| M5 Release v1.0 | Planned |
+
+Built so far:
+
+- **Crawler**: allowlisted official domains only, robots.txt, 3 s per host, retries with backoff,
+  conditional requests, at most one fetch per URL per day, daily schedule (Tokyo time)
+- **Parsing**: HTML and PDF into sections with heading paths, tables as Markdown, PDF page
+  numbers, update dates including Japanese era dates
+- **Change detection**: content hash, version history with a short diff, re-index flag,
+  re-check of cited pages older than 6 hours
+- **Index**: Japanese sentence-aware chunks, bge-m3 embeddings, SudachiPy keyword tokens
+- **Search**: hybrid keyword + vector with RRF, English questions rewritten into Japanese,
+  optional LLM reranker, `POST /api/search`
+- **Evaluation**: recall@5, MRR and an ablation table (`make eval-retrieval`)
+
+Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
+the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
+the system is tested on sample pages. Design decisions are in [docs/decisions](docs/decisions).
 
 ## Who it is for
 
