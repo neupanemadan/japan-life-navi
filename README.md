@@ -52,6 +52,8 @@ Not in scope: personal legal advice, document uploads.
 ## Docs
 
 - [Project plan](docs/PROJECT_PLAN.md)
+- [Architecture](docs/architecture.md)
+- [Decision records](docs/decisions)
 - [Contributing](CONTRIBUTING.md)
 
 ## Local setup
