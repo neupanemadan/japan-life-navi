@@ -40,6 +40,14 @@ services:
       LLM_URL: http://ollama:11434
       QUERY_REWRITE: ${QUERY_REWRITE:-true}
       RERANKER: ${RERANKER:-none}
+      CITATION_CHECK: ${CITATION_CHECK:-true}
+      FRESHNESS_CHECK: ${FRESHNESS_CHECK:-true}
+      # The freshness re-check fetches cited pages like the worker and stores the raw copy.
+      STORAGE_DIR: /app/storage
+      CRAWL_USER_AGENT: ${CRAWL_USER_AGENT:-}
+      CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-3}
+    volumes:
+      - raw-storage:/app/storage
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:

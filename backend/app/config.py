@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     query_rewrite: bool = True
     # none: hybrid order; local: the local LLM reorders the top passages (ADR-007).
     reranker: Literal["none", "local"] = "none"
+    # Cited answers (ADR-008): check each claim against its passages; re-check cited pages
+    # older than 6 hours on the official site before answering.
+    citation_check: bool = True
+    freshness_check: bool = True
 
     @field_validator("crawl_user_agent", mode="before")
     @classmethod

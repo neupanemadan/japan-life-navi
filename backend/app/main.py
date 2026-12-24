@@ -2,8 +2,10 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
+from arq.connections import ArqRedis
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
@@ -12,6 +14,8 @@ from app.api.health import database_check, redis_check
 from app.api.health import router as health_router
 from app.api.search import router as search_router
 from app.config import Settings, get_settings
+from app.crawl.fetcher import Fetcher, build_client
+from app.crawl.storage import LocalStorage
 from app.db.session import create_engine, create_sessionmaker
 from app.index.embeddings import build_embedder
 from app.llm.client import build_llm
@@ -35,6 +39,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         llm = build_llm(settings, llm_http)
         app.state.llm = llm
         app.state.rewriter = llm if settings.query_rewrite else None
+        app.state.checker = llm if settings.citation_check else None
+        # Re-checking cited pages (ADR-004): the same polite fetcher as the worker.
+        crawl_http = build_client(settings.crawl_user_agent, settings.crawl_timeout_seconds)
+        arq_pool = ArqRedis.from_url(settings.redis_url)  # connects on first use
+        freshness_ctx: dict[str, Any] | None = None
+        if settings.freshness_check:
+            freshness_ctx = {
+                "sessionmaker": app.state.sessionmaker,
+                "fetcher": Fetcher(
+                    crawl_http,
+                    user_agent=settings.crawl_user_agent,
+                    min_delay=settings.crawl_delay_seconds,
+                    max_retries=0,  # within a 2-second limit there is no time to retry
+                    max_bytes=settings.crawl_max_bytes,
+                ),
+                "storage": LocalStorage(settings.storage_dir),
+                "redis": arq_pool,
+            }
+        app.state.freshness_ctx = freshness_ctx
         app.state.reranker = build_reranker(settings, llm)
         app.state.ready_checks = {
             "database": database_check(engine),
@@ -47,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await redis.aclose()
             await embed_http.aclose()
             await llm_http.aclose()
+            await crawl_http.aclose()
+            await arq_pool.aclose()
             await engine.dispose()
             log.info("shutdown")
 
