@@ -71,13 +71,15 @@ make crawl                    # fetch every enabled source once, plus linked PDF
 make parse                    # re-parse stored pages after a parser change (no network)
 make index                    # chunk and embed new or changed documents (ARGS=--all: everything)
 make eval-retrieval           # recall@5, MRR, ablation table in eval/results (see eval/README.md)
+make eval-answers             # answered, cites the right source, LLM judge, abstention
 make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
 curl localhost:8000/health    # {"status":"ok"}
 curl -X POST localhost:8000/api/search -H 'content-type: application/json' \
      -d '{"query": "国民年金への切替"}'   # hybrid search (keyword + vector)
 curl -X POST localhost:8000/api/ask -H 'content-type: application/json' \
      -d '{"question": "When must I notify Immigration after leaving my job?"}'
-                              # cited answer: claims, sources with dates, disclaimer (needs `make llm`)
+                              # cited answer: checked claims, sources re-checked on the official
+                              # site when older than 6 h, warnings, disclaimer (needs `make llm`)
 ```
 
 Run `make` to list all commands.
