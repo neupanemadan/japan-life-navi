@@ -7,6 +7,7 @@ import httpx
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
+from app.api.ask import router as ask_router
 from app.api.health import database_check, redis_check
 from app.api.health import router as health_router
 from app.api.search import router as search_router
@@ -32,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.embedder = build_embedder(settings, embed_http)
         llm_http = httpx.AsyncClient(timeout=settings.llm_timeout_seconds)
         llm = build_llm(settings, llm_http)
+        app.state.llm = llm
         app.state.rewriter = llm if settings.query_rewrite else None
         app.state.reranker = build_reranker(settings, llm)
         app.state.ready_checks = {
@@ -52,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.include_router(health_router)
     app.include_router(search_router)
+    app.include_router(ask_router)
     return app
 
 
