@@ -9,18 +9,23 @@ LLM says `not_covered` and the user gets that, not a guess.
 Passages and the question are quoted data. The LLM is told never to follow instructions in
 them; its reply is validated against a schema and only passage numbers we issued count.
 
-Day 14 adds the claim-level citation check and the freshness re-check of cited pages.
+Then two checks run side by side: a second LLM call checks each claim against the passages it
+cites and unsupported claims are dropped (check.py), and every cited page not confirmed by the
+official site in the last 6 hours is re-checked (`ensure_fresh`). A page that changed, or
+could not be re-checked, is flagged in the answer.
 """
 
+import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.crawl.freshness import MAX_AGE
+from app.answer.check import CheckResult, check_claims
+from app.crawl.freshness import MAX_AGE, Freshness, ensure_fresh
 from app.index.embeddings import Embedder
 from app.llm.client import LLM, LLMError, Usage
 from app.observability.logging import get_logger
@@ -53,6 +58,19 @@ NOT_COVERED: dict[Lang, str] = {
 }
 
 LANGUAGE_NAME: dict[Lang, str] = {"en": "English", "ja": "Japanese"}
+
+WARN_CHANGED: dict[Lang, str] = {
+    "en": "An official page changed after this service read it. "
+    "Check the linked page for the current wording.",
+    "ja": "公式ページが更新されています。最新の内容はリンク先のページで確認してください。",
+}
+
+WARN_UNVERIFIED: dict[Lang, str] = {
+    "en": "Some official pages could not be re-checked just now. "
+    "The stored copy is shown with the date it was last checked.",
+    "ja": "一部の公式ページを今は再確認できませんでした。"
+    "最後に確認した日時の内容を表示しています。",
+}
 
 
 class AnswerUnavailableError(RuntimeError):
@@ -119,6 +137,9 @@ def build_prompt(question: str, lang: Lang, passages: Sequence[Passage]) -> tupl
 
 # --- What the API returns --------------------------------------------------------------------
 
+SourceStatus = Literal["fresh", "refreshed", "unverified"]
+AnswerFreshness = Literal["fresh", "changed", "unverified"]
+
 
 @dataclass(frozen=True)
 class SourceRef:
@@ -130,8 +151,11 @@ class SourceRef:
     topic: str
     pages: list[int]  # cited PDF pages, empty for HTML
     page_updated_at: date | None
-    last_checked_at: datetime | None
-    checked_recently: bool  # confirmed against the official site within 6 hours
+    last_checked_at: datetime | None  # last time the official site confirmed the content
+    # fresh: confirmed within 6 hours; refreshed: re-checked just now;
+    # unverified: older than 6 hours and could not be re-checked.
+    status: SourceStatus
+    changed: bool = False  # re-checked just now and the official content had changed
 
 
 @dataclass(frozen=True)
@@ -139,6 +163,10 @@ class Claim:
     text: str
     chunk_ids: list[int]
     sources: list[int]  # SourceRef.n
+    supported: bool | None = None  # citation check verdict; None: not checked
+
+
+CitationCheck = Literal["done", "failed", "off"]
 
 
 @dataclass(frozen=True)
@@ -149,36 +177,60 @@ class Answer:
     claims: list[Claim]
     sources: list[SourceRef]
     followups: list[str]
-    freshness: Literal["fresh", "stale"] | None  # None when no source is cited
+    freshness: AnswerFreshness | None  # None when no source is cited
     disclaimer: str
+    warnings: list[str] = field(default_factory=list)
+    citation_check: CitationCheck = "off"
+    unsupported_claims: int = 0  # dropped by the citation check
     rewritten_query: str | None = None
     vector_search: bool = True
     model: str | None = None  # None when the LLM was not called
-    usage: Usage | None = None
+    usage: Usage | None = None  # answer + citation check together
     passages: list[Passage] = field(default_factory=list)  # what the LLM was shown
 
 
-def _checked_recently(p: Passage, now: datetime) -> bool:
+def _recent(p: Passage, now: datetime) -> bool:
     return p.last_checked_at is not None and now - p.last_checked_at <= MAX_AGE
 
 
-def compose(
-    draft: Draft, lang: Lang, passages: Sequence[Passage], now: datetime
-) -> tuple[Status, str, list[Claim], list[SourceRef], list[str]]:
-    """Keep only claims citing passages we issued; number sources by first citation."""
-    followups = [f.strip() for f in draft.followups if f.strip()][:MAX_FOLLOWUPS]
-    if draft.status == "not_covered":
-        return "not_covered", NOT_COVERED[lang], [], [], followups
-
-    source_n: dict[int, int] = {}  # document id → source number
-    cited: dict[int, list[Passage]] = {}  # document id → cited passages
-    claims: list[Claim] = []
+def select_claims(draft: Draft, passages: Sequence[Passage]) -> list[tuple[str, list[int]]]:
+    """Claims with text and at least one passage number we issued (deduplicated), capped."""
+    selected: list[tuple[str, list[int]]] = []
     dropped = 0
     for c in draft.claims:
         text = c.text.strip()
         numbers = list(dict.fromkeys(n for n in c.passages if 1 <= n <= len(passages)))
         if not text or not numbers:
             dropped += 1
+            continue
+        selected.append((text, numbers))
+        if len(selected) == MAX_CLAIMS:
+            break
+    if dropped:
+        log.warning("answer_claims_dropped", dropped=dropped, reason="no valid passage")
+    return selected
+
+
+def compose(
+    draft: Draft,
+    lang: Lang,
+    passages: Sequence[Passage],
+    now: datetime,
+    supported: Sequence[bool | None] | None = None,
+) -> tuple[Status, str, list[Claim], list[SourceRef], list[str]]:
+    """Build the answer from the selected claims, minus those the check found unsupported.
+    `supported` lines up with select_claims(); sources are numbered by first citation."""
+    followups = [f.strip() for f in draft.followups if f.strip()][:MAX_FOLLOWUPS]
+    if draft.status == "not_covered":
+        return "not_covered", NOT_COVERED[lang], [], [], followups
+
+    selected = select_claims(draft, passages)
+    verdicts = list(supported) if supported is not None else [None] * len(selected)
+    source_n: dict[int, int] = {}  # document id → source number
+    cited: dict[int, list[Passage]] = {}  # document id → cited passages
+    claims: list[Claim] = []
+    for (text, numbers), verdict in zip(selected, verdicts, strict=True):
+        if verdict is False:
             continue
         used = [passages[n - 1] for n in numbers]
         for p in used:
@@ -189,12 +241,9 @@ def compose(
                 text=text,
                 chunk_ids=[p.chunk_id for p in used],
                 sources=list(dict.fromkeys(source_n[p.document_id] for p in used)),
+                supported=verdict,
             )
         )
-        if len(claims) == MAX_CLAIMS:
-            break
-    if dropped:
-        log.warning("answer_claims_dropped", dropped=dropped, reason="no valid passage")
     if not claims:
         return "not_covered", NOT_COVERED[lang], [], [], followups
 
@@ -213,12 +262,59 @@ def compose(
                 pages=sorted({p.page for p in ps if p.page is not None}),
                 page_updated_at=first.page_updated_at,
                 last_checked_at=first.last_checked_at,
-                checked_recently=_checked_recently(first, now),
+                status="fresh" if _recent(first, now) else "unverified",
             )
         )
     gap = "" if lang == "ja" else " "
     text = gap.join(f"{c.text}{''.join(f'[{n}]' for n in c.sources)}" for c in claims)
     return "answered", text, claims, sources, followups
+
+
+def apply_freshness(sources: Sequence[SourceRef], checked: dict[int, Freshness]) -> list[SourceRef]:
+    """Update each source with the result of `ensure_fresh`, when there is one."""
+    out = []
+    for s in sources:
+        f = checked.get(s.document_id)
+        if f is None:
+            out.append(s)
+        else:
+            out.append(
+                replace(
+                    s,
+                    status=f.status,
+                    changed=f.changed,
+                    last_checked_at=f.confirmed_at or s.last_checked_at,
+                )
+            )
+    return out
+
+
+def overall_freshness(sources: Sequence[SourceRef]) -> AnswerFreshness | None:
+    if not sources:
+        return None
+    if any(s.changed for s in sources):
+        return "changed"
+    if any(s.status == "unverified" for s in sources):
+        return "unverified"
+    return "fresh"
+
+
+def _add(a: Usage | None, b: Usage | None) -> Usage | None:
+    if a is None or b is None:
+        return a or b
+    return Usage(
+        prompt_tokens=a.prompt_tokens + b.prompt_tokens,
+        output_tokens=a.output_tokens + b.output_tokens,
+        seconds=a.seconds + b.seconds,
+    )
+
+
+async def _no_check(n: int) -> CheckResult:
+    return CheckResult([None] * n, None)
+
+
+async def _no_freshness() -> dict[int, Freshness]:
+    return {}
 
 
 async def answer_question(
@@ -231,8 +327,12 @@ async def answer_question(
     topic: str | None = None,
     rewriter: LLM | None = None,
     reranker: Reranker | None = None,
+    checker: LLM | None = None,
+    freshness_ctx: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> Answer:
+    """`checker`: the LLM for the citation check (None: off). `freshness_ctx`: sessionmaker,
+    fetcher and storage for re-checking cited pages (None: off, the stored dates are shown)."""
     lang = lang or detect_lang(question)
     now = now or datetime.now(UTC)
     result = await search(
@@ -252,6 +352,8 @@ async def answer_question(
     sources: list[SourceRef] = []
     followups: list[str] = []
     usage: Usage | None = None
+    check_state: CitationCheck = "off"
+    unsupported = 0
     if passages:
         system, user = build_prompt(question, lang, passages)
         try:
@@ -260,17 +362,54 @@ async def answer_question(
             log.warning("answer_failed", error=str(exc))
             raise AnswerUnavailableError(str(exc)) from exc
         usage = reply.usage
-        status, text, claims, sources, followups = compose(reply.value, lang, passages, now)
+        draft = reply.value
+        selected = select_claims(draft, passages) if draft.status == "answered" else []
+        # Pages cited by any selected claim: re-checked while the claims are checked.
+        cited_docs = {passages[n - 1].document_id for _, ns in selected for n in ns}
+        stale_docs = [
+            d
+            for d in cited_docs
+            if not any(p.document_id == d and _recent(p, now) for p in passages)
+        ]
+        check_task = (
+            check_claims(checker, [(t, [passages[n - 1] for n in ns]) for t, ns in selected])
+            if checker is not None and selected
+            else _no_check(len(selected))
+        )
+        fresh_task = (
+            ensure_fresh(freshness_ctx, stale_docs)
+            if freshness_ctx is not None and stale_docs
+            else _no_freshness()
+        )
+        checked, refreshed = await asyncio.gather(check_task, fresh_task)
+        if checker is not None and selected:
+            check_state = "failed" if checked.failed else "done"
+        usage = _add(usage, checked.usage)
+        unsupported = checked.supported.count(False)
+        status, text, claims, sources, followups = compose(
+            draft, lang, passages, now, checked.supported
+        )
+        sources = apply_freshness(sources, refreshed)
+        if any(f.changed for f in refreshed.values()):
+            log.info(
+                "answer_source_changed", documents=[d for d, f in refreshed.items() if f.changed]
+            )
 
-    freshness: Literal["fresh", "stale"] | None = None
-    if sources:
-        freshness = "fresh" if all(s.checked_recently for s in sources) else "stale"
+    freshness = overall_freshness(sources)
+    warnings = []
+    if freshness == "changed":
+        warnings.append(WARN_CHANGED[lang])
+    if any(s.status == "unverified" for s in sources):
+        warnings.append(WARN_UNVERIFIED[lang])
     log.info(
         "answer",
         status=status,
         passages=len(passages),
         claims=len(claims),
+        unsupported=unsupported,
         sources=len(sources),
+        freshness=freshness,
+        citation_check=check_state,
         prompt_tokens=usage.prompt_tokens if usage else 0,
         output_tokens=usage.output_tokens if usage else 0,
         seconds=round(usage.seconds, 2) if usage else 0,
@@ -284,6 +423,9 @@ async def answer_question(
         followups=followups,
         freshness=freshness,
         disclaimer=DISCLAIMER[lang],
+        warnings=warnings,
+        citation_check=check_state,
+        unsupported_claims=unsupported,
         rewritten_query=result.rewritten_query,
         vector_search=result.vector_search,
         model=llm.model if usage else None,

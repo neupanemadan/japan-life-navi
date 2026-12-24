@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.crawl.jobs import refresh_document
+from app.crawl.jobs import queue_index, refresh_document
 from app.db.models import Document, Source
 from app.observability.logging import get_logger
 
@@ -82,6 +82,11 @@ async def _check(
             await session.rollback()
             return Freshness(document_id, "unverified", confirmed)
 
+        if refreshed.changed and "redis" in ctx:
+            try:
+                await queue_index(ctx, doc)
+            except Exception:  # the answer must not fail because the queue is down
+                log.exception("freshness_reindex_not_queued", document_id=document_id)
         if refreshed.result.outcome in ("ok", "not_modified"):
             return Freshness(document_id, "refreshed", doc.last_checked_at, refreshed.changed)
         return Freshness(document_id, "unverified", confirmed)
@@ -95,7 +100,8 @@ async def ensure_fresh(
     fetch_timeout: float = TIMEOUT_SECONDS,
     now: Callable[[], datetime] = _utcnow,
 ) -> dict[int, Freshness]:
-    """Check each document once, all in parallel. `ctx` holds sessionmaker, fetcher, storage."""
+    """Check each document once, all in parallel. `ctx` holds sessionmaker, fetcher, storage
+    and optionally redis (an arq pool), used to queue re-indexing of pages that changed."""
     ids = list(dict.fromkeys(document_ids))
     results = await asyncio.gather(*(_check(ctx, i, max_age, fetch_timeout, now) for i in ids))
     return {r.document_id: r for r in results}
