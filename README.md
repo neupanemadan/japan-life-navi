@@ -75,6 +75,9 @@ make worker                   # run the worker; it also queues the daily crawl (
 curl localhost:8000/health    # {"status":"ok"}
 curl -X POST localhost:8000/api/search -H 'content-type: application/json' \
      -d '{"query": "国民年金への切替"}'   # hybrid search (keyword + vector)
+curl -X POST localhost:8000/api/ask -H 'content-type: application/json' \
+     -d '{"question": "When must I notify Immigration after leaving my job?"}'
+                              # cited answer: claims, sources with dates, disclaimer (needs `make llm`)
 ```
 
 Run `make` to list all commands.

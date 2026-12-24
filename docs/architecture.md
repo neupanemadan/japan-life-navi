@@ -23,7 +23,8 @@ flowchart LR
     end
     subgraph api[api: FastAPI]
         rest["/api/search"]
-        ask["/api/ask, /api/plan<br/><i>planned M2</i>"]
+        ask["/api/ask"]
+        plan["/api/plan<br/><i>planned M2</i>"]
         mcp["/mcp<br/><i>planned M3</i>"]
     end
     subgraph worker[worker: arq]
@@ -38,7 +39,10 @@ flowchart LR
     files[(Raw page store<br/>storage/)]
 
     curl --> rest
+    curl --> ask
     web -.-> ask
+    ask --> pg
+    ask --> ollama
     ai -.-> mcp
     rest --> pg
     rest --> ollama
@@ -64,7 +68,7 @@ flowchart LR
 | `app/llm` | LLM interface with checked structured output; Ollama client | Built (Day 10) |
 | `app/evaluation` | Retrieval metrics and the ablation table | Built (Day 10) |
 | `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
-| `app/answer` | Cited answers and the claim-level citation check | Planned (Days 13–14) |
+| `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check | Built (Day 13); check on Day 14 |
 | `app/deadlines` | Life-event rules as YAML; dates calculated in code | Planned (Day 15) |
 | `app/agent` | Situation Planner (LangGraph) | Planned (Days 16–18) |
 | `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
@@ -122,9 +126,19 @@ Rules that hold across the flow:
    of speed.
 7. **Response**: passages with title, URL, agency, PDF page, update date and last-checked date.
 
-Planned on top (Days 13–14): `/api/ask` answers only from these passages, cites a chunk for every
-claim, checks each claim against its chunk, and re-checks cited pages older than 6 hours with
-`ensure_fresh` before answering.
+## Answer flow (`POST /api/ask`)
+
+1. The query flow above, keeping the top 6 passages. No passages: `not_covered` without an LLM call.
+2. The passages, numbered 1–6, and the question are quoted to the LLM as data.
+3. The LLM returns claims: one sentence per fact with the passage numbers that state it, or
+   `not_covered`.
+4. Our code drops claims without a valid passage number and builds the answer text from the
+   rest, with source markers like `[1]` (ADR-008).
+5. Response: answer, claims with chunk ids, sources with update and last-checked dates, a
+   freshness flag, follow-up questions and a disclaimer. LLM down: `503` problem+json.
+
+Planned on Day 14: each claim is checked against its cited passage, and cited pages older than
+6 hours are re-checked with `ensure_fresh` before answering.
 
 ## Data
 
@@ -167,6 +181,7 @@ GitHub OIDC (plan §17).
 | PyMuPDF + pdfplumber | pdfplumber only | PyMuPDF is AGPL; the repo is MIT (ADR-003) |
 | LLM and embedding API | Local Ollama: bge-m3, qwen2.5:7b | No account or spend; the provider interface allows an API later (ADR-005, ADR-007) |
 | Freshness re-check by source | By document | PDFs found on a page have no source of their own (ADR-004) |
+| Answer text + claims from the LLM | Claims only; the text is built in code | Every sentence has a source by construction (ADR-008) |
 | Reranker → top 6 | Reranks the top 20, off by default | About 15 s per question on a laptop; the gain must be measured on real sources first (ADR-007) |
 | EventBridge daily job | arq cron in the worker | Works locally; EventBridge can trigger the same job in AWS (decided with ADR on hosting) |
 
