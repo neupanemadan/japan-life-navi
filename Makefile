@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BACKEND := cd backend &&
 
-.PHONY: help up down model llm migrate seed crawl parse index eval-retrieval worker test lint
+.PHONY: help up down model llm migrate seed crawl parse index eval-retrieval eval-answers worker test lint
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
@@ -35,6 +35,9 @@ index: ## Chunk and embed new or changed documents (ARGS=--all rebuilds everythi
 
 eval-retrieval: ## Retrieval eval: recall@5, MRR, ablation table in eval/results (ARGS="--corpus sample")
 	$(BACKEND) uv run python ../eval/run_retrieval.py $(ARGS)
+
+eval-answers: ## Answer eval: answered, citations, LLM judge, abstention (ARGS="--corpus sample")
+	$(BACKEND) uv run python ../eval/run_answers.py $(ARGS)
 
 worker: ## Run the ingestion worker (keeps running; queues the daily crawl)
 	$(BACKEND) uv run arq app.workers.settings.WorkerSettings

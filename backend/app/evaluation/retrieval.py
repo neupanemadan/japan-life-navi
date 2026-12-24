@@ -42,22 +42,25 @@ class Question(BaseModel):
     answerable: bool = True
 
 
-def load_questions(path: Path) -> list[Question]:
-    """Questions usable for retrieval: answerable, with at least one expected URL."""
+def read_questions(path: Path) -> list[Question]:
+    """Every question in the file, validated; ids must be unique."""
     questions: list[Question] = []
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
         try:
-            q = Question.model_validate_json(line)
+            questions.append(Question.model_validate_json(line))
         except ValueError as exc:
             raise ValueError(f"{path}:{n}: {exc}") from exc
-        if q.answerable and q.expected_source_urls:
-            questions.append(q)
     ids = [q.id for q in questions]
     if len(ids) != len(set(ids)):
         raise ValueError(f"{path}: duplicate question ids")
     return questions
+
+
+def load_questions(path: Path) -> list[Question]:
+    """Questions usable for retrieval: answerable, with at least one expected URL."""
+    return [q for q in read_questions(path) if q.answerable and q.expected_source_urls]
 
 
 @dataclass(frozen=True)
