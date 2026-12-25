@@ -4,7 +4,7 @@ Login and the `read` scope are added with auth (Day 19); rate limits come with i
 """
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -37,13 +37,15 @@ class SourceOut(BaseModel):
     pages: list[int]
     page_updated_at: date | None
     last_checked_at: datetime | None
-    checked_recently: bool
+    status: Literal["fresh", "refreshed", "unverified"]
+    changed: bool
 
 
 class ClaimOut(BaseModel):
     text: str
     chunk_ids: list[int]
     sources: list[int]
+    supported: bool | None  # citation check verdict; None: not checked
 
 
 class UsageOut(BaseModel):
@@ -59,8 +61,11 @@ class AskResponse(BaseModel):
     claims: list[ClaimOut]
     sources: list[SourceOut]
     followups: list[str]
-    freshness: Literal["fresh", "stale"] | None
+    freshness: Literal["fresh", "changed", "unverified"] | None
     disclaimer: str
+    warnings: list[str]
+    citation_check: Literal["done", "failed", "off"]
+    unsupported_claims: int
     rewritten_query: str | None
     vector_search: bool
     model: str | None
@@ -70,6 +75,18 @@ class AskResponse(BaseModel):
 def get_llm(request: Request) -> LLM:
     llm: LLM = request.app.state.llm
     return llm
+
+
+def get_checker(request: Request) -> LLM | None:
+    """The LLM for the citation check, or None when CITATION_CHECK is off."""
+    llm: LLM | None = request.app.state.checker
+    return llm
+
+
+def get_freshness_ctx(request: Request) -> dict[str, Any] | None:
+    """What re-checking cited pages needs, or None when FRESHNESS_CHECK is off."""
+    ctx: dict[str, Any] | None = request.app.state.freshness_ctx
+    return ctx
 
 
 def problem(status: int, title: str, detail: str) -> JSONResponse:
@@ -89,6 +106,8 @@ async def ask(
     llm: Annotated[LLM, Depends(get_llm)],
     rewriter: Annotated[LLM | None, Depends(get_rewriter)],
     reranker: Annotated[Reranker, Depends(get_reranker)],
+    checker: Annotated[LLM | None, Depends(get_checker)],
+    freshness_ctx: Annotated[dict[str, Any] | None, Depends(get_freshness_ctx)],
 ) -> AskResponse | JSONResponse:
     try:
         a = await answer_question(
@@ -100,6 +119,8 @@ async def ask(
             topic=body.topic,
             rewriter=rewriter,
             reranker=reranker,
+            checker=checker,
+            freshness_ctx=freshness_ctx,
         )
     except AnswerUnavailableError:
         return problem(
@@ -117,6 +138,9 @@ async def ask(
         followups=a.followups,
         freshness=a.freshness,
         disclaimer=a.disclaimer,
+        warnings=a.warnings,
+        citation_check=a.citation_check,
+        unsupported_claims=a.unsupported_claims,
         rewritten_query=a.rewritten_query,
         vector_search=a.vector_search,
         model=a.model,

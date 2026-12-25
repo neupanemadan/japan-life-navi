@@ -52,7 +52,7 @@ def index_job_id(document_id: int, content_hash: str) -> str:
     return f"index:{document_id}:{content_hash[:16]}"
 
 
-async def _queue_index(ctx: dict[str, Any], doc: Document) -> None:
+async def queue_index(ctx: dict[str, Any], doc: Document) -> None:
     if doc.content_hash is None:
         return
     queue: JobQueue = ctx["redis"]
@@ -168,7 +168,7 @@ async def fetch_source(ctx: dict[str, Any], source_id: int) -> str:
         fetched = await refresh_document(ctx, session, doc)
         await session.commit()
         if fetched.changed:
-            await _queue_index(ctx, doc)
+            await queue_index(ctx, doc)
 
         if source.follow_pdfs and fetched.result.outcome in ("ok", "not_modified"):
             queued = await _queue_pdfs(ctx, session, source, fetched)
@@ -188,7 +188,7 @@ async def fetch_document(ctx: dict[str, Any], document_id: int) -> str:
         fetched = await refresh_document(ctx, session, doc)
         await session.commit()
         if fetched.changed:
-            await _queue_index(ctx, doc)
+            await queue_index(ctx, doc)
     return fetched.result.outcome
 
 

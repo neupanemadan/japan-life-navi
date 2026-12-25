@@ -6,9 +6,13 @@ from app.answer.cited import (
     PASSAGE_CHARS,
     Draft,
     DraftClaim,
+    apply_freshness,
     build_prompt,
     compose,
+    overall_freshness,
+    select_claims,
 )
+from app.crawl.freshness import Freshness
 from app.search.hybrid import Passage
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -105,12 +109,61 @@ def test_claims_and_followups_are_capped() -> None:
     assert followups == ["a?", "b?", "c?"]
 
 
-def test_sources_report_whether_they_were_checked_recently() -> None:
+def test_sources_older_than_six_hours_start_unverified() -> None:
     old = [passage(1, 1, checked=NOW - timedelta(hours=7)), passage(2, 2, checked=None)]
     _, _, _, sources, _ = compose(draft(("A.", [1, 2])), "en", old, NOW)
-    assert [s.checked_recently for s in sources] == [False, False]
+    assert [s.status for s in sources] == ["unverified", "unverified"]
     assert sources[0].last_checked_at == NOW - timedelta(hours=7)
     assert sources[0].page_updated_at == date(2026, 4, 1)
+    _, _, _, recent, _ = compose(draft(("A.", [1])), "en", PASSAGES, NOW)
+    assert recent[0].status == "fresh"
+
+
+def test_claims_the_check_rejects_are_dropped_and_sources_renumbered() -> None:
+    d = draft(("Wrong number.", [1]), ("Right.", [3]), ("Unchecked.", [4]))
+
+    status, text, claims, sources, _ = compose(d, "en", PASSAGES, NOW, [False, True, None])
+
+    assert status == "answered"
+    assert [(c.text, c.supported) for c in claims] == [("Right.", True), ("Unchecked.", None)]
+    assert [(s.n, s.document_id) for s in sources] == [(1, 2), (2, 3)]
+    assert text == "Right.[1] Unchecked.[2]"
+
+
+def test_all_claims_rejected_means_not_covered() -> None:
+    d = draft(("A.", [1]), ("B.", [2]))
+    status, text, *_ = compose(d, "en", PASSAGES, NOW, [False, False])
+    assert (status, text) == ("not_covered", NOT_COVERED["en"])
+
+
+def test_verdicts_line_up_with_the_selected_claims() -> None:
+    # The invalid claim is not selected, so the two verdicts belong to the two valid ones.
+    d = draft(("No source.", []), ("A.", [1]), ("B.", [3]))
+    assert [t for t, _ in select_claims(d, PASSAGES)] == ["A.", "B."]
+    _, _, claims, _, _ = compose(d, "en", PASSAGES, NOW, [True, False])
+    assert [c.text for c in claims] == ["A."]
+
+
+def test_freshness_results_update_sources() -> None:
+    _, _, _, sources, _ = compose(draft(("A.", [1, 3]), ("B.", [4])), "en", PASSAGES, NOW)
+    checked = {
+        1: Freshness(1, "refreshed", NOW, changed=True),
+        2: Freshness(2, "unverified", None),
+    }
+
+    updated = apply_freshness(sources, checked)
+
+    assert [(s.document_id, s.status, s.changed) for s in updated] == [
+        (1, "refreshed", True),
+        (2, "unverified", False),
+        (3, "fresh", False),
+    ]
+    assert updated[0].last_checked_at == NOW
+    assert updated[1].last_checked_at == NOW - timedelta(hours=1)  # kept when not confirmed
+    assert overall_freshness(updated) == "changed"
+    assert overall_freshness(updated[1:]) == "unverified"
+    assert overall_freshness(updated[2:]) == "fresh"
+    assert overall_freshness([]) is None
 
 
 def test_prompt_numbers_and_quotes_passages_and_names_the_language() -> None:

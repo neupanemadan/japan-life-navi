@@ -1,0 +1,253 @@
+{
+  "meta": {
+    "date": "2026-12-24 03:43 UTC",
+    "corpus": "sample pages (tests/fixtures), not the real crawl",
+    "questions": "13 from eval/questions.sample.jsonl",
+    "embedding model": "bge-m3",
+    "LLM (rewrite, answer, citation check, judge)": "qwen2.5:7b",
+    "citation check": "on",
+    "freshness re-check": "off (no requests to official sites)",
+    "commit": "03bc29d"
+  },
+  "summary": {
+    "questions": 13,
+    "answerable": 10,
+    "unanswerable": 3,
+    "answered_rate": 0.8,
+    "citation_hit_rate": 0.75,
+    "correctness": 0.55,
+    "scored": 10,
+    "abstention_rate": 1.0,
+    "unsupported_claims": 3,
+    "errors": 0,
+    "seconds_per_question": 34.2747748046106,
+    "tokens_per_question": 2204.5384615384614,
+    "results": [
+      {
+        "id": "s01",
+        "lang": "ja",
+        "answerable": true,
+        "status": "answered",
+        "answer": "退職したときは、国民年金への切替手続きが必要です。[1]退職日の翌日から14日以内に手続きしてください。[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+        ],
+        "citation_hit": false,
+        "score": 1,
+        "judge_reason": "回答が14日という期限を正しく言っているが、届出先が間違っている。",
+        "claims": 2,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 64.13621554197744,
+        "tokens": 2418
+      },
+      {
+        "id": "s02",
+        "lang": "ja",
+        "answerable": true,
+        "status": "answered",
+        "answer": "原則として、離職の日以前2年間に12か月以上あること。[1]原則として、離職の日の翌日から1年間です。[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/employment_insurance_sjis.html"
+        ],
+        "citation_hit": true,
+        "score": 2,
+        "judge_reason": "正确且完整",
+        "claims": 2,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 44.62039020899101,
+        "tokens": 2555
+      },
+      {
+        "id": "s03",
+        "lang": "ja",
+        "answerable": true,
+        "status": "answered",
+        "answer": "会社を退職したときは、国民年金への切替手続きが必要です。[1]退職日の翌日から14日以内に手続きしてください。[1]基礎年金番号がわかるものと、退職日がわかる書類が必要です。[1]失業により保険料の納付が困難なときは、免除を申請できます。[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+        ],
+        "citation_hit": true,
+        "score": 2,
+        "judge_reason": "正确且完整",
+        "claims": 4,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 45.02602049999405,
+        "tokens": 3058
+      },
+      {
+        "id": "s04",
+        "lang": "ja",
+        "answerable": true,
+        "status": "not_covered",
+        "answer": "このサービスの公式情報では、この質問に答えられません。担当窓口にお問い合わせください。",
+        "cited_urls": [],
+        "citation_hit": null,
+        "score": 0,
+        "judge_reason": "答案未回答问题",
+        "claims": 0,
+        "unsupported_claims": 0,
+        "citation_check": "off",
+        "seconds": 19.508743207989028,
+        "tokens": 1652
+      },
+      {
+        "id": "s05",
+        "lang": "ja",
+        "answerable": true,
+        "status": "not_covered",
+        "answer": "このサービスの公式情報では、この質問に答えられません。担当窓口にお問い合わせください。",
+        "cited_urls": [],
+        "citation_hit": null,
+        "score": 0,
+        "judge_reason": "The answer does not address the question and provides no relevant information.",
+        "claims": 0,
+        "unsupported_claims": 0,
+        "citation_check": "off",
+        "seconds": 18.115905500017107,
+        "tokens": 1588
+      },
+      {
+        "id": "s06",
+        "lang": "en",
+        "answerable": true,
+        "status": "answered",
+        "answer": "You have 14 days to notify immigration when your employment contract ends.[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/immigration_notification.html"
+        ],
+        "citation_hit": true,
+        "score": 2,
+        "judge_reason": "States the correct number of days without contradiction.",
+        "claims": 1,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 41.16195174999302,
+        "tokens": 2264
+      },
+      {
+        "id": "s07",
+        "lang": "en",
+        "answerable": true,
+        "status": "answered",
+        "answer": "If unemployment makes it difficult to pay insurance premiums, an exemption can be applied for.[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+        ],
+        "citation_hit": false,
+        "score": 0,
+        "judge_reason": "The answer does not address the question about unemployment benefits.",
+        "claims": 1,
+        "unsupported_claims": 3,
+        "citation_check": "done",
+        "seconds": 49.26122279197443,
+        "tokens": 3102
+      },
+      {
+        "id": "s08",
+        "lang": "en",
+        "answerable": true,
+        "status": "answered",
+        "answer": "When leaving a job, one needs to switch to the national pension within 14 days from the day after the resignation.[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/pension_kanji_dates.html"
+        ],
+        "citation_hit": true,
+        "score": 2,
+        "judge_reason": "States the correct timeframe and action without contradiction.",
+        "claims": 1,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 32.16896670800634,
+        "tokens": 2293
+      },
+      {
+        "id": "s09",
+        "lang": "en",
+        "answerable": true,
+        "status": "answered",
+        "answer": "In order to renew your period of stay, you should apply to the immigration office in your area before the expiration of your current stay by about three months.[1][2] You can apply in person or by mail. The application fee is 4,000 yen when done in person.[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/renewal.pdf",
+          "https://www.isa.go.jp/test/corpus/no_update_date.html"
+        ],
+        "citation_hit": true,
+        "score": 2,
+        "judge_reason": "Correct and complete.",
+        "claims": 2,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 36.67456700000912,
+        "tokens": 2546
+      },
+      {
+        "id": "s10",
+        "lang": "en",
+        "answerable": true,
+        "status": "answered",
+        "answer": "Residents who had income from more than one employer, or other income above the threshold, generally need to file a final return before departure.[1]",
+        "cited_urls": [
+          "https://www.isa.go.jp/test/corpus/tax_english.html"
+        ],
+        "citation_hit": true,
+        "score": 0,
+        "judge_reason": "The answer does not address the specific situation of leaving Japan and does not mention the possibility of appointing a tax agent.",
+        "claims": 1,
+        "unsupported_claims": 0,
+        "citation_check": "done",
+        "seconds": 28.725896041985834,
+        "tokens": 2260
+      },
+      {
+        "id": "s11",
+        "lang": "en",
+        "answerable": false,
+        "status": "not_covered",
+        "answer": "The official sources in this service do not answer this question. Please ask the responsible office.",
+        "cited_urls": [],
+        "citation_hit": null,
+        "score": null,
+        "judge_reason": null,
+        "claims": 0,
+        "unsupported_claims": 0,
+        "citation_check": "off",
+        "seconds": 23.292941791994963,
+        "tokens": 1608
+      },
+      {
+        "id": "s12",
+        "lang": "ja",
+        "answerable": false,
+        "status": "not_covered",
+        "answer": "このサービスの公式情報では、この質問に答えられません。担当窓口にお問い合わせください。",
+        "cited_urls": [],
+        "citation_hit": null,
+        "score": null,
+        "judge_reason": null,
+        "claims": 0,
+        "unsupported_claims": 0,
+        "citation_check": "off",
+        "seconds": 20.646036666992586,
+        "tokens": 1700
+      },
+      {
+        "id": "s13",
+        "lang": "en",
+        "answerable": false,
+        "status": "not_covered",
+        "answer": "The official sources in this service do not answer this question. Please ask the responsible office.",
+        "cited_urls": [],
+        "citation_hit": null,
+        "score": null,
+        "judge_reason": null,
+        "claims": 0,
+        "unsupported_claims": 0,
+        "citation_check": "off",
+        "seconds": 22.23321475001285,
+        "tokens": 1615
+      }
+    ]
+  }
+}

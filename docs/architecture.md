@@ -43,6 +43,7 @@ flowchart LR
     web -.-> ask
     ask --> pg
     ask --> ollama
+    ask -. re-check cited pages .-> gov
     ai -.-> mcp
     rest --> pg
     rest --> ollama
@@ -66,9 +67,9 @@ flowchart LR
 | `app/index` | Chunker, embeddings, Japanese keyword tokens, indexer | Built (Days 8–9) |
 | `app/search` | Hybrid search, query rewrite, reranker, pipeline | Built (Days 9–10) |
 | `app/llm` | LLM interface with checked structured output; Ollama client | Built (Day 10) |
-| `app/evaluation` | Retrieval metrics and the ablation table | Built (Day 10) |
+| `app/evaluation` | Retrieval metrics and ablation table; answer evaluation with an LLM judge | Built (Days 10, 14) |
 | `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
-| `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check | Built (Day 13); check on Day 14 |
+| `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check and freshness re-check (ADR-009) | Built (Days 13–14) |
 | `app/deadlines` | Life-event rules as YAML; dates calculated in code | Planned (Day 15) |
 | `app/agent` | Situation Planner (LangGraph) | Planned (Days 16–18) |
 | `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
@@ -134,11 +135,13 @@ Rules that hold across the flow:
    `not_covered`.
 4. Our code drops claims without a valid passage number and builds the answer text from the
    rest, with source markers like `[1]` (ADR-008).
-5. Response: answer, claims with chunk ids, sources with update and last-checked dates, a
-   freshness flag, follow-up questions and a disclaimer. LLM down: `503` problem+json.
-
-Planned on Day 14: each claim is checked against its cited passage, and cited pages older than
-6 hours are re-checked with `ensure_fresh` before answering.
+5. At the same time: a second LLM call checks each claim against its cited passages and
+   unsupported claims are dropped; cited pages not confirmed in the last 6 hours are re-fetched
+   from the official site (2 s limit). A changed page is flagged and queued for re-indexing;
+   an unreachable one is marked "could not re-check" (ADR-009).
+6. Response: answer, claims with chunk ids and verdicts, sources with update and last-checked
+   dates and status, a freshness flag, warnings, follow-up questions and a disclaimer.
+   LLM down: `503` problem+json.
 
 ## Data
 
@@ -158,7 +161,7 @@ Raw pages and PDFs are files under `storage/`, named by content hash. The databa
 
 | Boundary | Risk | Control |
 | --- | --- | --- |
-| Official sites → crawler | Hostile or broken content, redirects off-site, huge files | Allowlist on every URL and every redirect; size and time limits; robots.txt; crawled text is data |
+| Official sites → crawler and API re-check | Hostile or broken content, redirects off-site, huge files | Allowlist on every URL and every redirect; size and time limits; robots.txt; crawled text is data |
 | Crawled text → LLM | Prompt injection inside a page | Passages are quoted in `<passage>` tags and treated as data; structured output is validated; a bad LLM result falls back to plain search |
 | User → api | Bad input, abuse | Pydantic validation (422); user text is never parsed as query syntax. Auth, scopes, rate limits and caps come on Day 19 |
 | api → LLM | Cost, slowness, outage | Local model (no spend); timeouts; every LLM step is optional. Budgets per run with the agent (Day 17) |
