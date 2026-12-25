@@ -1,0 +1,49 @@
+# DRAFT: every value below must be checked against the official source. [HUMAN] [VERIFY]
+event: new_job
+title_en: Starting a new job
+title_ja: 新しい仕事を始めたとき
+summary_en: Procedures when you start working for a new employer.
+summary_ja: 新しい会社で働き始めるときの手続き。
+
+steps:
+  - id: isa_notification_new_contract
+    title_en: Notify Immigration of your contract with the new employer
+    title_ja: 所属機関に関する届出（新たな契約の締結）
+    applies_if: {visa_category: [work]}
+    deadline: {from: new_job_start, plus_days: 14}   # [VERIFY]
+    office_en: Immigration Services Agency (online, by post or at a regional bureau)
+    office_ja: 出入国在留管理庁（オンライン・郵送・地方出入国在留管理局）
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: check_status_covers_job
+    title_en: Check that your status of residence covers the new work
+    title_ja: 在留資格で新しい仕事ができるか確認
+    applies_if: {visa_category: [work]}
+    deadline: {from: new_job_start}   # [VERIFY] advice, not a legal deadline
+    office_en: Immigration Services Agency
+    office_ja: 出入国在留管理庁
+    note_en: If unsure, you can ask for a certificate of authorized employment.
+    note_ja: 不安な場合は就労資格証明書を申請できます。
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: employer_documents
+    title_en: Give your employer your pension and employment insurance details
+    title_ja: 年金番号・雇用保険被保険者番号などを会社に提出
+    deadline: {from: new_job_start}   # [VERIFY]
+    office_en: Your new employer
+    office_ja: 新しい勤務先
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: national_health_insurance_leave
+    title_en: Leave National Health Insurance once you join the employer's insurance
+    title_ja: 国民健康保険の脱退
+    deadline: {from: new_job_start, plus_days: 14}   # [VERIFY]
+    office_en: Your city or ward office
+    office_ja: 住所地の市区町村役場
+    note_en: Only if you were on National Health Insurance between jobs.
+    note_ja: 退職後に国民健康保険に加入していた場合のみ。
+    source_url: null   # [HUMAN] official page
+    verified: false

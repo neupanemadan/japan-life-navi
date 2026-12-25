@@ -1,0 +1,38 @@
+# DRAFT: every value below must be checked against the official source. [HUMAN] [VERIFY]
+event: temporary_departure
+title_en: Leaving Japan for a while
+title_ja: 一時的に出国するとき
+summary_en: Procedures when you leave Japan and plan to come back.
+summary_ja: 日本を出国して、また戻ってくる予定のときの手続き。
+
+steps:
+  - id: special_reentry_declaration
+    title_en: Declare a special re-entry when you leave (or get a re-entry permit before)
+    title_ja: 出国時のみなし再入国許可の意図表明（または事前の再入国許可）
+    deadline: {from: departure_date}   # [VERIFY]
+    office_en: At the airport when you leave; a re-entry permit at a regional immigration bureau
+    office_ja: 出国時の空港で表明。再入国許可は地方出入国在留管理局
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: special_reentry_return_limit
+    title_en: Come back before your special re-entry permission ends
+    title_ja: みなし再入国許可の期限内に再入国
+    deadline: {from: departure_date, plus_months: 12, not_after: residence_card_expiry}   # [VERIFY]
+    office_en: Immigration at the airport
+    office_ja: 空港の入国審査
+    note_en: If your period of stay ends sooner, you must be back by then.
+    note_ja: 在留期限のほうが早い場合は、その日までに戻る必要があります。
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: moving_out_notice
+    title_en: Submit a moving-out notice if you will be away a long time
+    title_ja: 長期間の出国なら転出届を提出
+    deadline: {from: departure_date}   # [VERIFY]
+    office_en: Your city or ward office
+    office_ja: 住所地の市区町村役場
+    note_en: Usually needed only for a stay abroad of one year or more.
+    note_ja: 通常は1年以上海外に滞在する場合に必要です。
+    source_url: null   # [HUMAN] official page
+    verified: false
