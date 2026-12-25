@@ -12,11 +12,13 @@ from redis.asyncio import Redis
 from app.api.ask import router as ask_router
 from app.api.health import database_check, redis_check
 from app.api.health import router as health_router
+from app.api.life_events import router as life_events_router
 from app.api.search import router as search_router
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, build_client
 from app.crawl.storage import LocalStorage
 from app.db.session import create_engine, create_sessionmaker
+from app.deadlines.rules import load_life_events
 from app.index.embeddings import build_embedder
 from app.llm.client import build_llm
 from app.observability.logging import configure_logging, get_logger
@@ -30,6 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Rules are checked at startup: a broken file stops the app instead of serving bad dates.
+        app.state.life_events = load_life_events(settings.life_events_dir)
         engine = create_engine(settings.database_url)
         redis: Redis = Redis.from_url(settings.redis_url)
         embed_http = httpx.AsyncClient(timeout=settings.search_embedding_timeout_seconds)
@@ -80,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(search_router)
     app.include_router(ask_router)
+    app.include_router(life_events_router)
     return app
 
 

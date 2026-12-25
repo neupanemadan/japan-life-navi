@@ -46,8 +46,10 @@ services:
       STORAGE_DIR: /app/storage
       CRAWL_USER_AGENT: ${CRAWL_USER_AGENT:-}
       CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-3}
+      LIFE_EVENTS_DIR: /app/data/life_events
     volumes:
       - raw-storage:/app/storage
+      - ./data/life_events:/app/data/life_events:ro
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
