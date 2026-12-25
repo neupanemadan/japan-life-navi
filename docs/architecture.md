@@ -24,6 +24,7 @@ flowchart LR
     subgraph api[api: FastAPI]
         rest["/api/search"]
         ask["/api/ask"]
+        events["/api/life-events"]
         plan["/api/plan<br/><i>planned M2</i>"]
         mcp["/mcp<br/><i>planned M3</i>"]
     end
@@ -40,6 +41,8 @@ flowchart LR
 
     curl --> rest
     curl --> ask
+    curl --> events
+    events --> rules[(data/life_events<br/>YAML rules)]
     web -.-> ask
     ask --> pg
     ask --> ollama
@@ -70,7 +73,7 @@ flowchart LR
 | `app/evaluation` | Retrieval metrics and ablation table; answer evaluation with an LLM judge | Built (Days 10, 14) |
 | `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
 | `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check and freshness re-check (ADR-009) | Built (Days 13–14) |
-| `app/deadlines` | Life-event rules as YAML; dates calculated in code | Planned (Day 15) |
+| `app/deadlines` | Life-event rules as YAML; dates calculated in code (ADR-010) | Built (Day 15); rules not yet reviewed |
 | `app/agent` | Situation Planner (LangGraph) | Planned (Days 16–18) |
 | `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
@@ -143,6 +146,20 @@ Rules that hold across the flow:
    dates and status, a freshness flag, warnings, follow-up questions and a disclaimer.
    LLM down: `503` problem+json.
 
+## Deadline flow (`/api/life-events`)
+
+1. At startup the api loads `data/life_events/*.yaml` and validates every rule. A bad file stops
+   the app.
+2. `POST /api/life-events/{event}/deadlines` takes facts (dates and visa category).
+3. Steps that do not apply to the visa are dropped; steps whose condition is unknown are kept
+   and flagged.
+4. Each deadline is counted from one fact: the fact's day is not counted, months clamp to the
+   month end, holidays move a date only when the rule says so, and a `not_after` fact caps it.
+5. Dated steps come first, by date; then steps without a date. Each step says whether it is
+   verified; any unverified step, missing fact or unknown condition adds a warning.
+
+No LLM is involved, and no database. Details: ADR-010.
+
 ## Data
 
 | Table | Holds | Status |
@@ -151,6 +168,7 @@ Rules that hold across the flow:
 | `documents` | Latest copy per URL: HTTP status, ETag, raw file, title, clean text, update date, hash, `needs_reindex` | In use |
 | `document_versions` | One row per detected change, with a short diff | In use |
 | `chunks` | Section text, heading path, PDF page, keyword tokens, 1024-dim vector, embedding model | In use |
+| `life_events` / `deadline_rules` | Not a table: YAML files in `data/life_events`, reviewed in git | In use (files) |
 | `agent_runs` | Planner runs: input, steps, tokens, cost, time | Day 18 |
 | `audit_log` | MCP tool calls; arguments hashed | Day 21 |
 | `feedback` | Ratings on runs | M3 |
@@ -186,6 +204,7 @@ GitHub OIDC (plan §17).
 | Freshness re-check by source | By document | PDFs found on a page have no source of their own (ADR-004) |
 | Answer text + claims from the LLM | Claims only; the text is built in code | Every sentence has a source by construction (ADR-008) |
 | Reranker → top 6 | Reranks the top 20, off by default | About 15 s per question on a laptop; the gain must be measured on real sources first (ADR-007) |
+| `GET /api/life-events` only | Plus event detail and `POST .../deadlines` | Dates can be checked without the agent or the LLM (ADR-010) |
 | EventBridge daily job | arq cron in the worker | Works locally; EventBridge can trigger the same job in AWS (decided with ADR on hosting) |
 
 ## Open questions
@@ -193,4 +212,5 @@ GitHub OIDC (plan §17).
 - Real retrieval numbers need the official source list and the evaluation questions (#22).
 - Whether the local 7B model is good enough for cited answers and the agent, or an API model is
   needed. It will be measured by the answer evaluation on Day 14.
+- The draft life-event rules must be reviewed against official pages before release (#30).
 - Redis in AWS: a small Fargate service or a managed one (plan §17, hosting ADR).

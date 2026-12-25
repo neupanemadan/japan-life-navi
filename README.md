@@ -27,6 +27,8 @@ Built so far:
 - **Search**: hybrid keyword + vector with RRF, English questions rewritten into Japanese,
   optional LLM reranker, `POST /api/search`
 - **Evaluation**: recall@5, MRR and an ablation table (`make eval-retrieval`)
+- **Deadline engine**: life-event rules as reviewed YAML, due dates calculated in code in Tokyo
+  time, `GET /api/life-events` (draft rules until reviewed, `make rules-review`)
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -80,6 +82,11 @@ curl -X POST localhost:8000/api/ask -H 'content-type: application/json' \
      -d '{"question": "When must I notify Immigration after leaving my job?"}'
                               # cited answer: checked claims, sources re-checked on the official
                               # site when older than 6 h, warnings, disclaimer (needs `make llm`)
+curl localhost:8000/api/life-events  # life events and how many steps are verified
+curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H 'content-type: application/json' \
+     -d '{"facts": {"visa_category": "work", "last_working_day": "2027-03-31"}}'
+                              # due dates calculated in code (never by the LLM)
+make rules-review             # life-event steps still waiting for review against official pages
 ```
 
 Run `make` to list all commands.
@@ -131,6 +138,8 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | httpx (crawler) | 0.29 |
 | selectolax (HTML parser, Lexbor) | 1.0 |
 | pdfplumber (PDF parser, MIT) | 0.11 |
+| jpholiday (Japanese holidays, MIT) | 1.0 |
+| hypothesis (property tests) | 6.178 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
 | SudachiPy / SudachiDict core (Japanese keywords) | 0.7 / 20261015 |
