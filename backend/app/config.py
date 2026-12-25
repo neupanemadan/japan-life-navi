@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Hour (Tokyo time, 0-23) of the daily crawl run by the worker's cron.
     crawl_daily_hour: int = Field(default=5, ge=0, le=23)
     storage_dir: Path = Path("storage")
+    # Life-event rules (ADR-010). The default is the repo's data/life_events.
+    life_events_dir: Path = Path(__file__).resolve().parents[2] / "data" / "life_events"
 
     # Embeddings (docs/PROJECT_PLAN.md §7.5, ADR-005). Ollama runs the model locally, for free.
     embedding_provider: Literal["ollama"] = "ollama"

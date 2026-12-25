@@ -1,0 +1,58 @@
+# DRAFT: every value below must be checked against the official source. [HUMAN] [VERIFY]
+event: leaving_job
+title_en: Leaving a job
+title_ja: 退職したとき
+summary_en: Procedures after your employment ends.
+summary_ja: 仕事を辞めたあとの手続き。
+
+steps:
+  - id: isa_notification_contract_end
+    title_en: Notify Immigration that your contract with your employer ended
+    title_ja: 所属機関に関する届出（契約の終了）
+    applies_if: {visa_category: [work]}
+    deadline: {from: last_working_day, plus_days: 14}   # [VERIFY]
+    office_en: Immigration Services Agency (online, by post or at a regional bureau)
+    office_ja: 出入国在留管理庁（オンライン・郵送・地方出入国在留管理局）
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: national_pension_switch
+    title_en: Switch to the National Pension
+    title_ja: 国民年金への切替
+    deadline: {from: last_working_day, plus_days: 14}   # [VERIFY] counted from the day after?
+    office_en: Your city or ward office
+    office_ja: 住所地の市区町村役場
+    note_en: Not needed if you join a new employer's pension straight away.
+    note_ja: すぐに次の会社の厚生年金に加入する場合は不要です。
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: national_health_insurance_join
+    title_en: Join National Health Insurance, or continue your employer's health insurance
+    title_ja: 国民健康保険への加入（または健康保険の任意継続）
+    deadline: {from: last_working_day, plus_days: 14}   # [VERIFY]
+    office_en: Your city or ward office
+    office_ja: 住所地の市区町村役場
+    note_en: Continuing your employer's insurance has its own, different deadline.
+    note_ja: 任意継続には別の期限があります。
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: unemployment_benefit_claim
+    title_en: Apply for unemployment benefits at Hello Work
+    title_ja: ハローワークで基本手当（失業給付）の手続き
+    deadline: {from: last_working_day, plus_months: 12}   # [VERIFY] the benefit period
+    office_en: Hello Work for your address
+    office_ja: 住所地を管轄するハローワーク
+    note_en: Bring the separation notice from your employer. Applying early keeps more days of benefit.
+    note_ja: 離職票を持参してください。早めに手続きするほど受給できる日数を使えます。
+    source_url: null   # [HUMAN] official page
+    verified: false
+
+  - id: resident_tax_payment
+    title_en: Arrange how you will pay the rest of your resident tax
+    title_ja: 住民税の支払い方法の確認
+    office_en: Your city or ward office
+    office_ja: 住所地の市区町村役場
+    source_url: null   # [HUMAN] official page
+    verified: false
