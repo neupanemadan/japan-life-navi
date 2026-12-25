@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.32.0",
     "fastapi>=0.167.0",
     "httpx>=0.29.0",
+    "jpholiday>=1.0.3",
     "pdfplumber>=0.11.11",
     "pgvector>=0.5.1",
     "pydantic-settings>=2.16.4",
@@ -28,6 +29,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
+    "hypothesis>=6.178.0",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
