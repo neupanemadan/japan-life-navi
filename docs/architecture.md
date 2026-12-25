@@ -74,7 +74,7 @@ flowchart LR
 | `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
 | `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check and freshness re-check (ADR-009) | Built (Days 13–14) |
 | `app/deadlines` | Life-event rules as YAML; dates calculated in code (ADR-010) | Built (Day 15); rules not yet reviewed |
-| `app/agent` | Situation Planner (LangGraph) | Planned (Days 16–18) |
+| `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints (ADR-011) | Part 1 built (Day 16); Days 17–18 planned |
 | `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
@@ -160,6 +160,17 @@ Rules that hold across the flow:
 
 No LLM is involved, and no database. Details: ADR-010.
 
+## Planner flow, part 1 (`app/agent`)
+
+1. `extract_facts`: one LLM call reads the situation (quoted as data) into situations, visa
+   category and dates. Code drops unknown names and any date the person did not write.
+2. Code works out the critical facts still missing for those situations.
+3. `clarify`: the run pauses with one fixed question (English or Japanese) and is saved in
+   Postgres. The answer is parsed in code; an unreadable answer is asked once more, "I don't
+   know" moves on, and at most 4 questions are asked.
+4. `finish`: missing facts add a warning. Day 17 continues from here with events, steps and
+   sources.
+
 ## Data
 
 | Table | Holds | Status |
@@ -169,6 +180,7 @@ No LLM is involved, and no database. Details: ADR-010.
 | `document_versions` | One row per detected change, with a short diff | In use |
 | `chunks` | Section text, heading path, PDF page, keyword tokens, 1024-dim vector, embedding model | In use |
 | `life_events` / `deadline_rules` | Not a table: YAML files in `data/life_events`, reviewed in git | In use (files) |
+| LangGraph checkpoints | Paused and finished planner runs, created by LangGraph's `setup()` (not Alembic) | In use (Day 16) |
 | `agent_runs` | Planner runs: input, steps, tokens, cost, time | Day 18 |
 | `audit_log` | MCP tool calls; arguments hashed | Day 21 |
 | `feedback` | Ratings on runs | M3 |
@@ -204,6 +216,7 @@ GitHub OIDC (plan §17).
 | Freshness re-check by source | By document | PDFs found on a page have no source of their own (ADR-004) |
 | Answer text + claims from the LLM | Claims only; the text is built in code | Every sentence has a source by construction (ADR-008) |
 | Reranker → top 6 | Reranks the top 20, off by default | About 15 s per question on a laptop; the gain must be measured on real sources first (ADR-007) |
+| LLM writes the clarifying question | Fixed questions; answers parsed in code | Faster and predictable on a local 7B model; no invented dates (ADR-011) |
 | `GET /api/life-events` only | Plus event detail and `POST .../deadlines` | Dates can be checked without the agent or the LLM (ADR-010) |
 | EventBridge daily job | arq cron in the worker | Works locally; EventBridge can trigger the same job in AWS (decided with ADR on hosting) |
 
