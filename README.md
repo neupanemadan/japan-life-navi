@@ -29,6 +29,8 @@ Built so far:
 - **Evaluation**: recall@5, MRR and an ablation table (`make eval-retrieval`)
 - **Deadline engine**: life-event rules as reviewed YAML, due dates calculated in code in Tokyo
   time, `GET /api/life-events` (draft rules until reviewed, `make rules-review`)
+- **Planner agent (part 1)**: LangGraph reads a situation, keeps only dates the person wrote,
+  asks one question at a time for missing facts, and resumes from a Postgres checkpoint
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -87,6 +89,8 @@ curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H 'content-ty
      -d '{"facts": {"visa_category": "work", "last_working_day": "2027-03-31"}}'
                               # due dates calculated in code (never by the LLM)
 make rules-review             # life-event steps still waiting for review against official pages
+cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
+                              # planner: asks for missing facts (needs `make llm`); --resume RUN_ID continues
 ```
 
 Run `make` to list all commands.
@@ -139,11 +143,13 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | selectolax (HTML parser, Lexbor) | 1.0 |
 | pdfplumber (PDF parser, MIT) | 0.11 |
 | jpholiday (Japanese holidays, MIT) | 1.0 |
+| LangGraph / langgraph-checkpoint-postgres | 1.3.6 / 3.3.0 |
+| psycopg (checkpointer driver) | 3.3 |
 | hypothesis (property tests) | 6.178 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
 | SudachiPy / SudachiDict core (Japanese keywords) | 0.7 / 20261015 |
-| Local LLM (query rewrite, rerank) | qwen2.5:7b on Ollama |
+| Local LLM (rewrite, rerank, answers, agent) | qwen2.5:7b on Ollama |
 
 ## Disclaimer
 
