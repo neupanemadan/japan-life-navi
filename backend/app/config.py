@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:7b"
     llm_url: str = "http://localhost:11434"
     llm_timeout_seconds: float = Field(default=60.0, gt=0)
+    # Price of the LLM per 1,000 tokens (prompt + output); 0 for the local model.
+    llm_cost_per_1k_tokens: float = Field(default=0.0, ge=0)
+    # Planner limits per run (plan §10, ADR-012).
+    agent_max_tool_calls: int = Field(default=12, ge=1)
+    agent_max_seconds: float = Field(default=60.0, gt=0)
+    agent_max_cost_usd: float = Field(default=0.05, ge=0)
     # English questions are rewritten into a Japanese search query (plan §8.1).
     query_rewrite: bool = True
     # none: hybrid order; local: the local LLM reorders the top passages (ADR-007).

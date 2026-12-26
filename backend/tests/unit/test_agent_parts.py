@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 
 from app.agent.clarify import question_for, read_answer, read_situations, read_visa
-from app.agent.dates import full_dates, month_days, nearest_year, parse_answer_date
+from app.agent.dates import full_dates, mentions, month_days, nearest_year, parse_answer_date
 from app.agent.extract import SYSTEM, ExtractedFacts, check_extraction, extract_facts
 from app.agent.state import (
     MAX_QUESTIONS,
@@ -78,6 +78,27 @@ def test_check_keeps_written_dates_and_drops_invented_ones() -> None:
     assert dropped == ["situation:retiring", "departure_date", "return_date"]
 
 
+def test_a_date_written_once_backs_one_fact() -> None:
+    text = "I leave my company on 31 Jan 2027, go to Nepal for 2 months."
+    raw = ExtractedFacts(
+        situations=["leaving_job", "temporary_departure"],
+        last_working_day="2027-01-31",
+        departure_date="2027-01-31",
+    )
+    facts, _, dropped = check_extraction(raw, text, TODAY)
+    assert facts.last_working_day is None and facts.departure_date is None
+    assert sorted(dropped) == ["departure_date", "last_working_day"]
+    twice = "Last day 31 Jan 2027, and I fly out on Jan 31 too."
+    facts, _, dropped = check_extraction(raw, twice, TODAY)
+    assert facts.last_working_day == facts.departure_date == date(2027, 1, 31)
+    assert dropped == []
+
+
+def test_mentions_count_each_written_date_once() -> None:
+    assert mentions("31 Jan 2027 and 2027-01-31 and 1月31日") == [(1, 31)] * 3
+    assert mentions("May 1, 2027") == [(5, 1)]
+
+
 def test_check_uses_closest_year_when_none_is_written() -> None:
     raw = ExtractedFacts(situations=["new_job"], new_job_start="2031-04-01", visa_category="spy")
     facts, _, dropped = check_extraction(raw, "I start a new job on April 1.", TODAY)
@@ -113,6 +134,9 @@ def test_missing_facts_follow_the_situations() -> None:
     ]
     facts = SituationFacts(visa_category="work", last_working_day=TODAY)
     assert missing_facts(["leaving_job", "new_job"], facts) == ["new_job_start"]
+    # A departure date implies a trip, so the return date is needed too.
+    trip = SituationFacts(visa_category="work", last_working_day=TODAY, departure_date=TODAY)
+    assert missing_facts(["leaving_job"], trip) == ["return_date"]
 
 
 def test_next_question_skips_given_up_fields_and_stops_at_the_limit() -> None:
