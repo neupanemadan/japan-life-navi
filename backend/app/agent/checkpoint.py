@@ -2,7 +2,7 @@
 
 LangGraph creates and migrates its own tables (`checkpoints`, `checkpoint_blobs`,
 `checkpoint_writes`, `checkpoint_migrations`) with `setup()`, which is idempotent.
-Deserialising saved state is limited to built-in types plus our own state class, so a
+Deserialising saved state is limited to built-in types plus our own state classes, so a
 tampered checkpoint cannot load arbitrary Python objects.
 """
 
@@ -12,7 +12,13 @@ from contextlib import asynccontextmanager
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
-ALLOWED_TYPES: list[tuple[str, ...]] = [("app.agent.state", "SituationFacts")]
+ALLOWED_TYPES: list[tuple[str, ...]] = [
+    ("app.agent.state", "SituationFacts"),
+    ("app.agent.plan", "PlanSource"),
+    ("app.agent.plan", "PlanStep"),
+    ("app.agent.plan", "PlanEvent"),
+    ("app.agent.plan", "Plan"),
+]
 
 
 def serializer() -> JsonPlusSerializer:

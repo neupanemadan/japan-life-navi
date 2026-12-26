@@ -74,7 +74,7 @@ flowchart LR
 | `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
 | `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check and freshness re-check (ADR-009) | Built (Days 13–14) |
 | `app/deadlines` | Life-event rules as YAML; dates calculated in code (ADR-010) | Built (Day 15); rules not yet reviewed |
-| `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints (ADR-011) | Part 1 built (Day 16); Days 17–18 planned |
+| `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits (ADR-011, ADR-012) | Built (Days 16–17); API on Day 18 |
 | `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
@@ -160,16 +160,22 @@ Rules that hold across the flow:
 
 No LLM is involved, and no database. Details: ADR-010.
 
-## Planner flow, part 1 (`app/agent`)
+## Planner flow (`app/agent`)
 
-1. `extract_facts`: one LLM call reads the situation (quoted as data) into situations, visa
-   category and dates. Code drops unknown names and any date the person did not write.
-2. Code works out the critical facts still missing for those situations.
-3. `clarify`: the run pauses with one fixed question (English or Japanese) and is saved in
-   Postgres. The answer is parsed in code; an unreadable answer is asked once more, "I don't
-   know" moves on, and at most 4 questions are asked.
-4. `finish`: missing facts add a warning. Day 17 continues from here with events, steps and
-   sources.
+1. `extract_facts`: one LLM call reads the situation (quoted as data). Code drops unknown names,
+   any date the person did not write, and a date used for more facts than it is written.
+2. `clarify`: for missing critical facts, the run pauses with one fixed question and is saved
+   in Postgres. Answers are parsed in code; at most 4 questions.
+3. `select_events`: named situations plus those implied by dates.
+4. `build_steps`: steps from the reviewed rules, dates from the calculator (ADR-010).
+5. `enrich`: each rule's own page from the index; a hybrid search per step (dated steps first)
+   adds related passages that share keywords; cited pages re-checked when a fetcher is given.
+6. `verify`: a step is verified only if its rule was reviewed, its date is known, its page has
+   not changed, and it applies to the person. Reasons are kept.
+7. `respond`: the timeline in the person's language, warnings and the disclaimer.
+
+Limits per run: 12 tool calls, 60 s of agent time, a cost cap. Hitting one skips the remaining
+searches with a warning; the plan is always finished (ADR-012).
 
 ## Data
 
@@ -194,7 +200,7 @@ Raw pages and PDFs are files under `storage/`, named by content hash. The databa
 | Official sites → crawler and API re-check | Hostile or broken content, redirects off-site, huge files | Allowlist on every URL and every redirect; size and time limits; robots.txt; crawled text is data |
 | Crawled text → LLM | Prompt injection inside a page | Passages are quoted in `<passage>` tags and treated as data; structured output is validated; a bad LLM result falls back to plain search |
 | User → api | Bad input, abuse | Pydantic validation (422); user text is never parsed as query syntax. Auth, scopes, rate limits and caps come on Day 19 |
-| api → LLM | Cost, slowness, outage | Local model (no spend); timeouts; every LLM step is optional. Budgets per run with the agent (Day 17) |
+| api → LLM | Cost, slowness, outage | Local model (no spend); timeouts; every LLM step is optional. Planner limits per run: 12 tool calls, 60 s, cost cap; one LLM call per run (ADR-012) |
 | Logs | Personal data | Structured logs without request bodies; masking planned (Day 27) |
 
 ## Deployment
@@ -217,6 +223,7 @@ GitHub OIDC (plan §17).
 | Answer text + claims from the LLM | Claims only; the text is built in code | Every sentence has a source by construction (ADR-008) |
 | Reranker → top 6 | Reranks the top 20, off by default | About 15 s per question on a laptop; the gain must be measured on real sources first (ADR-007) |
 | LLM writes the clarifying question | Fixed questions; answers parsed in code | Faster and predictable on a local 7B model; no invented dates (ADR-011) |
+| Search results verify a step | A step is verified by its reviewed rule's page; search adds related sources only | Search always returns something; relevance is not judged by a 7B model (ADR-012) |
 | `GET /api/life-events` only | Plus event detail and `POST .../deadlines` | Dates can be checked without the agent or the LLM (ADR-010) |
 | EventBridge daily job | arq cron in the worker | Works locally; EventBridge can trigger the same job in AWS (decided with ADR on hosting) |
 

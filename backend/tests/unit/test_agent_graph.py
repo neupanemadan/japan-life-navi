@@ -9,7 +9,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agent.checkpoint import ALLOWED_TYPES, psycopg_url, serializer
 from app.agent.extract import ExtractedFacts
 from app.agent.graph import (
+    WARNINGS,
+    AgentDeps,
     Graph,
+    Limits,
     RunNotFoundError,
     RunNotWaitingError,
     build_graph,
@@ -17,15 +20,21 @@ from app.agent.graph import (
     start_run,
 )
 from app.agent.state import MAX_QUESTIONS
+from app.config import get_settings
+from app.deadlines.rules import load_life_events
 from app.llm.client import LLMError
 from tests.fakes import FakeLLM
 
 TODAY = date(2027, 3, 1)
 
 
-def graph_for(extracted: ExtractedFacts) -> tuple[Graph, FakeLLM]:
+EVENTS = load_life_events(get_settings().life_events_dir)
+
+
+def graph_for(extracted: ExtractedFacts, limits: Limits | None = None) -> tuple[Graph, FakeLLM]:
     llm = FakeLLM(lambda system, user, schema: extracted)
-    return build_graph(llm, InMemorySaver(serde=serializer())), llm
+    deps = AgentDeps(llm=llm, events=EVENTS, limits=limits or Limits())
+    return build_graph(deps, InMemorySaver(serde=serializer())), llm
 
 
 async def test_missing_return_date_is_asked_then_resumed(caplog: pytest.LogCaptureFixture) -> None:
@@ -46,7 +55,8 @@ async def test_missing_return_date_is_asked_then_resumed(caplog: pytest.LogCaptu
     assert done.status == "ready" and done.question is None
     assert done.state.facts.return_date == date(2027, 5, 20)
     assert done.state.missing == [] and done.state.asked == ["return_date"]
-    assert done.state.warnings == []
+    assert WARNINGS["missing"]["en"] not in done.state.warnings
+    assert done.plan is not None and done.plan.events[0].event == "temporary_departure"
     assert len(llm.calls) == 1  # answers are read in code, not by the LLM
     assert "unregistered type" not in caplog.text  # state types are on the allowlist
 

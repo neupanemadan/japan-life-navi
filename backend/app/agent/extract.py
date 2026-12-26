@@ -3,7 +3,10 @@
 The LLM only extracts. Its answer is checked in code:
 - unknown situation or visa names are dropped;
 - a date is kept only if the person wrote it (or its month and day) in their text.
-  A date the LLM worked out or invented is dropped, and the agent asks for it instead.
+  A date the LLM worked out or invented is dropped, and the agent asks for it instead;
+- a date written once backs one fact. If the LLM uses it for more facts than it is written,
+  it is dropped from all of them and asked ("leave my company on 31 Jan, go to Nepal" does
+  not say when the person leaves Japan).
 """
 
 from dataclasses import dataclass
@@ -12,7 +15,7 @@ from typing import get_args
 
 from pydantic import BaseModel, Field
 
-from app.agent.dates import full_dates, month_days, nearest_year
+from app.agent.dates import full_dates, mentions, month_days, nearest_year
 from app.agent.state import SITUATIONS, Situation, SituationFacts
 from app.deadlines.rules import VisaCategory
 from app.llm.client import LLM, Usage
@@ -105,6 +108,13 @@ def check_extraction(
         values[name] = _date(given, text, today)
         if given and values[name] is None:
             dropped.append(name)
+    written = mentions(text)
+    for value in {v for v in values.values() if v is not None}:
+        users = [name for name, v in values.items() if v == value]
+        if len(users) > written.count((value.month, value.day)):
+            for name in users:
+                values[name] = None
+                dropped.append(name)
     city = raw.city.strip()[:100] if raw.city and raw.city.strip() else None
     facts = SituationFacts.model_validate({"visa_category": visa, "city": city, **values})
     return facts, situations, dropped

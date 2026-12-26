@@ -51,6 +51,29 @@ def month_days(text: str) -> set[tuple[int, int]]:
     return {(m, d) for m, d in found if 1 <= m <= 12 and 1 <= d <= 31}
 
 
+def mentions(text: str) -> list[tuple[int, int]]:
+    """(month, day) of each date written in the text, once per place it is written."""
+    normal = _normal(text)
+    found: list[tuple[int, int, tuple[int, int]]] = []
+    for pattern in DATE_PATTERNS:
+        for match in pattern.finditer(normal):
+            value = to_date(match)
+            if value is not None:
+                found.append((match.start(), match.end(), (value.month, value.day)))
+    for pattern in _MONTH_DAY:
+        for match in pattern.finditer(normal):
+            parts = match.groupdict()
+            month = MONTHS[parts["mn"].lower()] if parts.get("mn") else int(parts["m"])
+            found.append((match.start(), match.end(), (month, int(parts["d"]))))
+    kept: list[tuple[int, int]] = []
+    end = -1
+    for start, stop, pair in sorted(found, key=lambda f: (f[0], -f[1])):
+        if start >= end:  # skip a shorter match inside one already counted
+            kept.append(pair)
+            end = stop
+    return kept
+
+
 def nearest_year(month: int, day: int, today: date) -> date | None:
     """A date without a year: the one in last, this or next year closest to today."""
     options = []
