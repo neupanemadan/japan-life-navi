@@ -74,15 +74,40 @@ _VISA_WORDS: list[tuple[VisaCategory, re.Pattern[str]]] = [
     ),
 ]
 
+# Words that name a situation, in English and Japanese. Used to read answers, and to check
+# that a situation the LLM reports is really mentioned (app.agent.extract).
 _SITUATION_WORDS: dict[Situation, re.Pattern[str]] = {
-    "leaving_job": re.compile(r"(?i)\b(?:quit|leav(?:e|ing) (?:a |my )?job|resign)|退職|辞め"),
+    "leaving_job": re.compile(
+        r"(?i)\b(?:quit|resign|retir)|leav(?:e|ing) (?:a |my |the )?(?:job|company|employer|work)|"
+        r"contract (?:ends|ended|is ending|will end)|last (?:working )?day (?:at|of) work|"
+        r"last working day|lay ?off|laid off|退職|辞め|離職|契約(?:が)?終了|解雇"
+    ),
     "new_job": re.compile(
-        r"(?i)new job|start(?:ing)? (?:a )?(?:new )?(?:job|work)|入社|転職|就職|新しい仕事"
+        r"(?i)new (?:job|company|employer|position)|start(?:ing)? (?:a |at a |at |my )?"
+        r"(?:new )?(?:job|work|company)|join(?:ing)? (?:a |the )?(?:new )?(?:company|employer)|"
+        r"入社|転職|就職|新しい(?:仕事|会社|職場)"
     ),
     "temporary_departure": re.compile(
-        r"(?i)leav(?:e|ing) japan|abroad|trip|travel|go(?:ing)? home|出国|帰国|一時"
+        r"(?i)leav(?:e|ing) japan|abroad|trip|travel|go(?:ing)? (?:back )?home|visit(?:ing)? "
+        r"(?:my )?(?:family|home)|fly(?:ing)? (?:out|home|back)|出国|帰国|一時|海外"
     ),
 }
+
+
+# "go to Nepal", "flying back to Vietnam": a capitalised place other than Japan.
+_TO_PLACE = re.compile(
+    r"\b(?:[Gg]o(?:ing)?|[Ff]ly(?:ing)?|[Hh]ead(?:ing)?|[Rr]eturn(?:ing)?|[Tt]ravel(?:ling)?)"
+    r" (?:back )?to (?!Japan\b)[A-Z][a-z]+"
+)
+
+
+def mentioned_situations(text: str) -> set[Situation]:
+    """Situations the text names in words (not option numbers)."""
+    normal = unicodedata.normalize("NFKC", text)
+    found = {s for s, pattern in _SITUATION_WORDS.items() if pattern.search(normal)}
+    if _TO_PLACE.search(normal):
+        found.add("temporary_departure")
+    return found
 
 
 class Question(BaseModel):
@@ -117,7 +142,7 @@ def read_visa(answer: str) -> VisaCategory | None:
 
 
 def read_situations(answer: str) -> list[Situation]:
-    found = {s for s, pattern in _SITUATION_WORDS.items() if pattern.search(answer)}
+    found = mentioned_situations(answer)
     for number in re.findall(r"(?<!\d)[123](?!\d)", answer):
         found.add(SITUATIONS[int(number) - 1])
     return [s for s in SITUATIONS if s in found]

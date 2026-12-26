@@ -104,7 +104,8 @@ async def test_dont_know_moves_on_and_questions_are_capped() -> None:
     graph, _ = graph_for(
         ExtractedFacts(situations=["leaving_job", "new_job", "temporary_departure"])
     )
-    result = await start_run(graph, "r", "Big changes ahead.", today=TODAY)
+    text = "I quit my job, start a new job later, and travel abroad in between."
+    result = await start_run(graph, "r", text, today=TODAY)
     asked = 0
     while result.status == "needs_clarification":
         asked += 1

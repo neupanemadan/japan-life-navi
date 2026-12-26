@@ -32,7 +32,8 @@ Built so far:
 - **Planner agent**: LangGraph reads a situation, keeps only dates the person wrote, asks one
   question at a time for missing facts (resumable from Postgres), then builds a dated timeline
   from the reviewed rules with official sources and per-step verification, within limits of
-  12 tool calls, 60 s and a cost cap
+  12 tool calls, 60 s and a cost cap; `POST /api/plan` with run records and OpenTelemetry traces
+  per node and tool call; agent evaluation (`make eval-agent`)
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -90,6 +91,11 @@ curl localhost:8000/api/life-events  # life events and how many steps are verifi
 curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H 'content-type: application/json' \
      -d '{"facts": {"visa_category": "work", "last_working_day": "2027-03-31"}}'
                               # due dates calculated in code (never by the LLM)
+make eval-agent               # agent eval: task success, steps, exact dates, questions, citations
+curl -X POST localhost:8000/api/plan -H 'content-type: application/json' \
+     -d '{"situation": "I am leaving Japan on 2027-02-15 for a trip."}'
+                              # a question (answer: POST /api/plan/{run_id}/answer) or the plan;
+                              # GET /api/plan/{run_id} shows the run and its trace
 make rules-review             # life-event steps still waiting for review against official pages
 cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
                               # planner: asks for missing facts, prints the dated plan (needs `make llm`)
@@ -146,7 +152,8 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | pdfplumber (PDF parser, MIT) | 0.11 |
 | jpholiday (Japanese holidays, MIT) | 1.0 |
 | LangGraph / langgraph-checkpoint-postgres | 1.3.6 / 3.3.0 |
-| psycopg (checkpointer driver) | 3.3 |
+| psycopg / psycopg-pool (checkpointer) | 3.3 / 3.3 |
+| OpenTelemetry API / SDK (agent traces) | 1.46 |
 | hypothesis (property tests) | 6.178 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
