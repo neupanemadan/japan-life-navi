@@ -39,12 +39,14 @@ from app.agent.state import (
     missing_facts,
     next_question_field,
 )
+from app.config import Settings
 from app.crawl.freshness import ensure_fresh
 from app.deadlines.calculator import calculate, today_tokyo
 from app.deadlines.rules import LifeEvent
 from app.index.embeddings import Embedder, EmbeddingError
 from app.llm.client import LLM
 from app.observability.logging import get_logger
+from app.observability.tracing import span
 from app.search.rewrite import detect_lang
 
 log = get_logger(__name__)
@@ -105,6 +107,15 @@ class Limits:
     max_cost_usd: float = 0.05
     cost_per_1k_tokens: float = 0.0
 
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "Limits":
+        return cls(
+            max_tool_calls=settings.agent_max_tool_calls,
+            max_seconds=settings.agent_max_seconds,
+            max_cost_usd=settings.agent_max_cost_usd,
+            cost_per_1k_tokens=settings.llm_cost_per_1k_tokens,
+        )
+
 
 @dataclass(frozen=True)
 class AgentDeps:
@@ -138,12 +149,13 @@ class Node(Protocol):
     def __call__(self, state: SituationState) -> Awaitable[Update]: ...
 
 
-def timed(node: Callable[[SituationState, float], Awaitable[Update]]) -> Node:
-    """Adds the node's run time to `state.seconds`."""
+def timed(name: str, node: Callable[[SituationState, float], Awaitable[Update]]) -> Node:
+    """Traces the node as a span and adds its run time to `state.seconds`."""
 
     async def run(state: SituationState) -> Update:
         started = time.monotonic()
-        update = await node(state, started)
+        with span(f"node.{name}"):
+            update = await node(state, started)
         update["seconds"] = state.seconds + time.monotonic() - started
         return update
 
@@ -157,8 +169,12 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
         return state.seconds + time.monotonic() - started
 
     async def extract_node(state: SituationState, started: float) -> Update:
-        result = await extract_facts(deps.llm, state.input_text, state.today)
-        tokens = result.usage.prompt_tokens + result.usage.output_tokens
+        with span("tool.llm.extract_facts", model=deps.llm.model) as current:
+            result = await extract_facts(deps.llm, state.input_text, state.today)
+            tokens = result.usage.prompt_tokens + result.usage.output_tokens
+            current.set_attribute("tokens", tokens)
+            current.set_attribute("situations", len(result.situations))
+            current.set_attribute("dropped", len(result.dropped))
         warnings = warn(state, "dropped") if result.dropped else list(state.warnings)
         return {
             "facts": result.facts,
@@ -176,10 +192,13 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
             return {}
         tries = state.asked.count(name)
         question = question_for(name, state.lang, retry=tries > 0)
-        # Pauses the run here. On resume the node runs again from the top and
-        # interrupt() returns the answer.
-        answer = interrupt(question.model_dump())
-        reading = read_answer(name, str(answer), state.today)
+        with span("node.clarify", field=name, retry=tries > 0) as current:
+            # Pauses the run here. On resume the node runs again from the top and
+            # interrupt() returns the answer.
+            answer = interrupt(question.model_dump())
+            reading = read_answer(name, str(answer), state.today)
+            current.set_attribute("understood", reading.value is not None)
+            current.set_attribute("dont_know", reading.dont_know)
         unanswered = list(state.unanswered)
         facts, situations = state.facts, list(state.situations)
         if reading.value is not None:
@@ -211,8 +230,12 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
         steps: list[PlanStep] = []
         tool_calls = state.tool_calls
         for name in state.events:
-            event = deps.events[name]  # tool: get_checklist
-            dues = calculate(event, state.facts, state.today, state.lang)  # tool: calc_deadlines
+            with span("tool.get_checklist", event=name) as current:
+                event = deps.events[name]
+                current.set_attribute("steps", len(event.steps))
+            with span("tool.calc_deadlines", event=name) as current:
+                dues = calculate(event, state.facts, state.today, state.lang)
+                current.set_attribute("dated", sum(d.due_date is not None for d in dues))
             tool_calls += 2
             by_id = {s.id: s for s in event.steps}
             steps.extend(plan_step(event, by_id[d.id], d, state.lang) for d in dues)
@@ -225,7 +248,9 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
         if deps.sessionmaker is None or deps.embedder is None:
             return {"warnings": warn(state, "no_search", warnings)}
         async with deps.sessionmaker() as session:
-            found = await rule_sources(session, (s.url for st in steps for s in st.sources))
+            with span("lookup.rule_sources") as current:
+                found = await rule_sources(session, (s.url for st in steps for s in st.sources))
+                current.set_attribute("found", len(found))
             steps = [
                 st.model_copy(update={"sources": [found.get(s.url, s) for s in st.sources]})
                 for st in steps
@@ -245,10 +270,14 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
                     stop = "cost"
                 if stop:
                     warnings = warn(state, stop, warnings)
+                    with span("limit", kind=stop, step=steps[i].id):
+                        pass
                     break
                 tool_calls += 1  # tool: search_official_info
                 try:
-                    related = await related_sources(session, deps.embedder, steps[i])
+                    with span("tool.search_official_info", step=steps[i].id) as current:
+                        related = await related_sources(session, deps.embedder, steps[i])
+                        current.set_attribute("related", len(related))
                 except EmbeddingError:
                     log.warning("agent_search_failed", step=steps[i].id)
                     warnings = warn(state, "no_search", warnings)
@@ -259,10 +288,12 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
             tool_calls += 1  # tool: ensure_fresh
             remaining = limits.max_seconds - elapsed(state, started)
             try:
-                results = await asyncio.wait_for(
-                    ensure_fresh(deps.freshness_ctx, ids),
-                    timeout=max(1.0, min(FRESHNESS_SECONDS, remaining)),
-                )
+                with span("tool.ensure_fresh", documents=len(ids)) as current:
+                    results = await asyncio.wait_for(
+                        ensure_fresh(deps.freshness_ctx, ids),
+                        timeout=max(1.0, min(FRESHNESS_SECONDS, remaining)),
+                    )
+                    current.set_attribute("changed", sum(r.changed for r in results.values()))
                 steps = apply_freshness(steps, results)
             except Exception:  # a failed re-check must not stop the plan
                 log.warning("agent_freshness_failed", exc_info=True)
@@ -291,13 +322,13 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver[Any]) -> Grap
         return "clarify" if next_question_field(state) is not None else "select_events"
 
     graph = StateGraph(SituationState)
-    graph.add_node("extract_facts", timed(extract_node))
+    graph.add_node("extract_facts", timed("extract_facts", extract_node))
     graph.add_node("clarify", clarify_node)
-    graph.add_node("select_events", timed(select_events_node))
-    graph.add_node("build_steps", timed(build_steps_node))
-    graph.add_node("enrich", timed(enrich_node))
-    graph.add_node("verify", timed(verify_node))
-    graph.add_node("respond", timed(respond_node))
+    graph.add_node("select_events", timed("select_events", select_events_node))
+    graph.add_node("build_steps", timed("build_steps", build_steps_node))
+    graph.add_node("enrich", timed("enrich", enrich_node))
+    graph.add_node("verify", timed("verify", verify_node))
+    graph.add_node("respond", timed("respond", respond_node))
     graph.add_edge(START, "extract_facts")
     graph.add_conditional_edges("extract_facts", route, ["clarify", "select_events"])
     graph.add_conditional_edges("clarify", route, ["clarify", "select_events"])
@@ -313,7 +344,7 @@ def _config(run_id: str) -> Any:
     return {"configurable": {"thread_id": run_id}}
 
 
-async def _result(graph: Graph, run_id: str) -> RunResult:
+async def current_run(graph: Graph, run_id: str) -> RunResult:
     snapshot = await graph.aget_state(_config(run_id))
     if not snapshot.values:
         raise RunNotFoundError(run_id)
@@ -330,13 +361,13 @@ async def start_run(graph: Graph, run_id: str, text: str, today: date | None = N
     """Start a run. Raises LLMError if the LLM fails while reading the situation."""
     state = SituationState(input_text=text, lang=detect_lang(text), today=today or today_tokyo())
     await graph.ainvoke(state, _config(run_id))
-    return await _result(graph, run_id)
+    return await current_run(graph, run_id)
 
 
 async def resume_run(graph: Graph, run_id: str, answer: str) -> RunResult:
     """Answer the run's question and continue."""
-    current = await _result(graph, run_id)
+    current = await current_run(graph, run_id)
     if current.status != "needs_clarification":
         raise RunNotWaitingError(run_id)
     await graph.ainvoke(Command(resume=answer), _config(run_id))
-    return await _result(graph, run_id)
+    return await current_run(graph, run_id)

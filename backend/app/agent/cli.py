@@ -28,20 +28,11 @@ from app.agent.graph import (
     start_run,
 )
 from app.agent.plan import render
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.db.session import create_engine, create_sessionmaker
 from app.deadlines.rules import load_life_events
 from app.index.embeddings import build_embedder
 from app.llm.client import LLMError, build_llm
-
-
-def limits(settings: Settings) -> Limits:
-    return Limits(
-        max_tool_calls=settings.agent_max_tool_calls,
-        max_seconds=settings.agent_max_seconds,
-        max_cost_usd=settings.agent_max_cost_usd,
-        cost_per_1k_tokens=settings.llm_cost_per_1k_tokens,
-    )
 
 
 def show(result: RunResult) -> None:
@@ -80,7 +71,7 @@ async def main(argv: list[str] | None = None) -> int:
             events=load_life_events(settings.life_events_dir),
             sessionmaker=create_sessionmaker(engine),
             embedder=build_embedder(settings, http),
-            limits=limits(settings),
+            limits=Limits.from_settings(settings),
         )
         graph = build_graph(deps, saver)
         try:
