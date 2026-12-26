@@ -46,6 +46,32 @@ citation check); the freshness re-check is off, so no official site is fetched.
 - **Claims dropped**: removed by the citation check because their passage did not state them.
 - `--no-citation-check` measures the pipeline without the check.
 
+## Agent: task success, steps, dates, questions, citations
+
+```bash
+make eval-agent ARGS="--corpus sample"   # the sample pages + scenarios.sample.jsonl
+make eval-agent                          # your crawled sources + scenarios.jsonl
+make eval-agent ARGS="--rules DIR"       # other life-event rules (default data/life_events)
+```
+
+Each scenario runs the whole planner with the configured LLM. Follow-up questions are answered
+from the scenario's `answers` ("don't know" if missing). No official site is fetched.
+
+- **Task success**: completed, the right questions, the right events, every expected step with
+  the exact date, no step that should be absent, and valid citations.
+- **Clarification correct**: the set of questions asked equals the expected set.
+- **Step recall**: expected steps present (and `absent` ones not).
+- **Deadline exact-match**: expected dates that match exactly.
+- **Citation validity**: cited sources on allowlisted domains that exist in the index.
+- Also LLM and tool calls, tokens, cost, agent time and wall time per run.
+
+`scenarios.sample.jsonl` holds 10 sample scenarios for the tooling; their dates follow the
+draft rules. Real scenarios (`scenarios.jsonl`) follow the rules review (#30):
+
+```json
+{"id": "a01", "situation": "...", "today": "2027-01-20", "answers": {"return_date": "2027-04-05"}, "expected": {"questions": ["return_date"], "events": ["temporary_departure"], "dates": {"special_reentry_declaration": "2027-02-05"}, "steps": [], "absent": []}}
+```
+
 ## `questions.jsonl` [HUMAN]
 
 One JSON object per line. These are written and checked by the maintainer against the official
