@@ -29,8 +29,10 @@ Built so far:
 - **Evaluation**: recall@5, MRR and an ablation table (`make eval-retrieval`)
 - **Deadline engine**: life-event rules as reviewed YAML, due dates calculated in code in Tokyo
   time, `GET /api/life-events` (draft rules until reviewed, `make rules-review`)
-- **Planner agent (part 1)**: LangGraph reads a situation, keeps only dates the person wrote,
-  asks one question at a time for missing facts, and resumes from a Postgres checkpoint
+- **Planner agent**: LangGraph reads a situation, keeps only dates the person wrote, asks one
+  question at a time for missing facts (resumable from Postgres), then builds a dated timeline
+  from the reviewed rules with official sources and per-step verification, within limits of
+  12 tool calls, 60 s and a cost cap
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -90,7 +92,7 @@ curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H 'content-ty
                               # due dates calculated in code (never by the LLM)
 make rules-review             # life-event steps still waiting for review against official pages
 cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
-                              # planner: asks for missing facts (needs `make llm`); --resume RUN_ID continues
+                              # planner: asks for missing facts, prints the dated plan (needs `make llm`)
 ```
 
 Run `make` to list all commands.
