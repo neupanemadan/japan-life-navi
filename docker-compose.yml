@@ -50,6 +50,8 @@ services:
       # Login (ADR-014). Tokens name the issuer as seen from the host; the keys are fetched
       # inside the Compose network.
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      # Public URL of the app; MCP clients see <PUBLIC_BASE_URL>/mcp (ADR-015)
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:${API_PORT:-8000}}
       OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8180/realms/jln}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-japan-life-navi-api}
       OIDC_JWKS_URL: http://keycloak:8080/realms/jln/protocol/openid-connect/certs

@@ -73,6 +73,12 @@ class EventDetail(EventSummary):
     items: list[StepOut]
 
 
+def detail(event: LifeEvent, lang: Lang) -> EventDetail:
+    return EventDetail(
+        **summary(event, lang).model_dump(), items=[step_out(s, lang) for s in event.steps]
+    )
+
+
 class DeadlinesRequest(BaseModel):
     facts: Facts = Field(default_factory=Facts)
     lang: Lang = "en"
@@ -136,9 +142,7 @@ async def get_event(
     event = events.get(name)
     if event is None:
         return not_found(name)
-    return EventDetail(
-        **summary(event, lang).model_dump(), items=[step_out(s, lang) for s in event.steps]
-    )
+    return detail(event, lang)
 
 
 @router.post(

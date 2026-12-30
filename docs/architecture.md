@@ -80,7 +80,7 @@ flowchart LR
 | `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits, run records (ADR-011 to ADR-013) | Built (Days 16–18) |
 | `app/observability/tracing.py` | OpenTelemetry spans per node and tool call, kept with each run (ADR-013) | Built (Day 18) |
 | `app/auth` | JWT checks against the issuer's JWKS, scopes and roles, run ownership, Redis rate limits and daily cap (ADR-014) | Built (Day 19) |
-| `/mcp` | MCP server, audit log | Planned (Days 20–21) |
+| `app/mcp_server` | MCP server at `/mcp`: search, ask, checklist and source tools; OAuth resource server (ADR-015) | Built (Day 20); planner tool and audit log on Day 21 |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
 
@@ -197,6 +197,17 @@ tool call, no personal text) and stored in `agent_runs` with tokens, cost and ag
    against the daily cap per user (Tokyo day). Over a limit: 429 with `Retry-After`.
 5. Planner runs are stored with the token's `sub` and shown only to that user.
 
+## MCP flow (`/mcp`, ADR-015)
+
+1. A client calls `/mcp` without a token and gets `401` with
+   `resource_metadata=".../.well-known/oauth-protected-resource/mcp"`. The metadata names the
+   authorization server (Keycloak locally) and the scopes `read`, `plan`.
+2. The client signs the user in there and calls again with `Authorization: Bearer`. The token
+   is checked like on `/api` (ADR-014); every MCP request needs `read`.
+3. Each tool checks its own scope and the rate limits, then calls the same code as the REST
+   route and returns the same model: structured content plus text for the model.
+4. Stateless Streamable HTTP with JSON responses: one POST, one answer; no MCP session.
+
 ## Data
 
 | Table | Holds | Status |
@@ -219,7 +230,7 @@ Raw pages and PDFs are files under `storage/`, named by content hash. The databa
 | --- | --- | --- |
 | Official sites → crawler and API re-check | Hostile or broken content, redirects off-site, huge files | Allowlist on every URL and every redirect; size and time limits; robots.txt; crawled text is data |
 | Crawled text → LLM | Prompt injection inside a page | Passages are quoted in `<passage>` tags and treated as data; structured output is validated; a bad LLM result falls back to plain search |
-| User → api | Bad input, abuse, other users' data | Pydantic validation (422); user text is never parsed as query syntax. JWT (RS256, issuer, audience, expiry) and a scope on every `/api` route; runs visible to their owner only; rate limits per user and app, daily question cap; Redis down means 503 (ADR-014) |
+| User or MCP client → api | Bad input, abuse, other users' data | Pydantic validation (422); user text is never parsed as query syntax. JWT (RS256, issuer, audience, expiry) and a scope on every `/api` route; runs visible to their owner only; rate limits per user and app, daily question cap; Redis down means 503 (ADR-014) |
 | api → LLM | Cost, slowness, outage | Local model (no spend); timeouts; every LLM step is optional. Planner limits per run: 12 tool calls, 60 s, cost cap; one LLM call per run (ADR-012) |
 | Logs | Personal data | Structured logs without request bodies; masking planned (Day 27) |
 
@@ -245,6 +256,8 @@ GitHub OIDC (plan §17).
 | LLM writes the clarifying question | Fixed questions; answers parsed in code | Faster and predictable on a local 7B model; no invented dates (ADR-011) |
 | Search results verify a step | A step is verified by its reviewed rule's page; search adds related sources only | Search always returns something; relevance is not judged by a 7B model (ADR-012) |
 | `GET /api/life-events` only | Plus event detail and `POST .../deadlines` | Dates can be checked without the agent or the LLM (ADR-010) |
+| `get_source(source_id)` | `get_source(document_id)` | Search results and answer sources carry document ids; a link-list row has no text (ADR-015) |
+| MCP token audience = the `/mcp` URL (RFC 8707) | Same audience as `/api`, checked by our verifier | One resource server; tunnel URLs change; revisit with the production provider (ADR-015) |
 | EventBridge daily job | arq cron in the worker | Works locally; EventBridge can trigger the same job in AWS (decided with ADR on hosting) |
 
 ## Open questions

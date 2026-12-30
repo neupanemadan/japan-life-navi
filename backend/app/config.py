@@ -68,6 +68,8 @@ class Settings(BaseSettings):
 
     # Auth (plan §13, ADR-014). Tokens are checked against the issuer's public keys (JWKS).
     # AUTH_ENABLED=false gives every request a local "dev" user; refused when APP_ENV=prod.
+    # Public URL of this app; the MCP resource is <public_base_url>/mcp (ADR-015)
+    public_base_url: str = "http://localhost:8000"
     auth_enabled: bool = True
     oidc_issuer: str = "http://localhost:8180/realms/jln"
     oidc_audience: str = "japan-life-navi-api"
@@ -93,6 +95,7 @@ class Settings(BaseSettings):
         "reranker",
         "oidc_issuer",
         "oidc_audience",
+        "public_base_url",
         "daily_question_limit",
         "rate_limit_per_minute",
         "client_rate_limit_per_minute",

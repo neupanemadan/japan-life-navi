@@ -15,7 +15,7 @@ from app.auth.deps import RequireScope
 from app.crawl.sources import Topic
 from app.index.embeddings import Embedder
 from app.llm.client import LLM
-from app.search.hybrid import MAX_RESULTS
+from app.search.hybrid import MAX_RESULTS, SearchResult
 from app.search.pipeline import search as run_search
 from app.search.rerank import Reranker
 
@@ -96,8 +96,13 @@ async def search(
         rewriter=rewriter,
         reranker=reranker,
     )
+    return search_response(body.query, result)
+
+
+def search_response(query: str, result: SearchResult) -> SearchResponse:
+    """The API and MCP shape of a search result."""
     return SearchResponse(
-        query=body.query,
+        query=query,
         results=[PassageOut(**p.__dict__) for p in result.passages],
         vector_search=result.vector_search,
         rewritten_query=result.rewritten_query,

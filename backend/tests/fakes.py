@@ -1,11 +1,13 @@
 """Small fakes shared by unit and integration tests."""
 
 import hashlib
+import re
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import BaseModel
 
+from app.answer.cited import Draft
 from app.db.models import EMBEDDING_DIM
 
 if TYPE_CHECKING:
@@ -80,3 +82,21 @@ class FakeLLM:
         value = self._reply(system, user, schema)
         assert isinstance(value, schema)
         return Reply(value, Usage(prompt_tokens=100, output_tokens=10, seconds=0.01))
+
+
+def cite_passage_containing(needle: str, claim: str) -> Callable[..., BaseModel]:
+    """A fake LLM that cites the quoted passage whose text contains `needle`."""
+
+    def reply(_system: str, user: str, _schema: type[BaseModel]) -> BaseModel:
+        for n, body in re.findall(r'<passage n="(\d+)">\n(.*?)</passage>', user, re.S):
+            if needle in body:
+                return Draft.model_validate(
+                    {
+                        "status": "answered",
+                        "claims": [{"text": claim, "passages": [int(n)]}],
+                        "followups": ["What documents do I need?"],
+                    }
+                )
+        return Draft(status="not_covered")
+
+    return reply
