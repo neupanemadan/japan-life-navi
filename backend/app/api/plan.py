@@ -4,7 +4,7 @@
 - `POST /api/plan/{run_id}/answer`: answer the question and continue.
 - `GET /api/plan/{run_id}`: the run's status, plan and trace.
 
-Login and the `plan` scope come on Day 19; until then runs belong to "anonymous".
+All three need the `plan` scope; a run is visible only to the user who started it.
 """
 
 import uuid
@@ -19,27 +19,22 @@ from pydantic import BaseModel, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.agent.clarify import Question
-from app.agent.graph import (
-    Graph,
-    RunNotFoundError,
-    RunNotWaitingError,
-    RunResult,
-    current_run,
-    resume_run,
-    start_run,
-)
+from app.agent.graph import Graph, RunNotFoundError, RunResult, current_run
 from app.agent.plan import Plan
-from app.agent.runs import create_run, get_run, record_segment
+from app.agent.service import (
+    NotWaitingError,
+    PlannerUnavailableError,
+    UnknownRunError,
+    begin_plan,
+    continue_plan,
+    own_run,
+)
 from app.agent.state import SituationState
 from app.api.ask import problem
 from app.auth.deps import RequireScope
 from app.auth.tokens import Principal
-from app.db.models import AgentRun
-from app.llm.client import LLMError
-from app.observability.logging import get_logger
-from app.observability.tracing import RunTrace, SpanDict, run_trace
+from app.observability.tracing import SpanDict
 
-log = get_logger(__name__)
 router = APIRouter(prefix="/api", tags=["plan"])
 
 Situation = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
@@ -111,15 +106,6 @@ Starter = Annotated[Principal, Depends(RequireScope("plan", question=True))]
 User = Annotated[Principal, Depends(RequireScope("plan"))]
 
 
-async def own_run(session: AsyncSession, run_id: uuid.UUID, user: Principal) -> AgentRun | None:
-    """The run, if it belongs to `user`. Someone else's run is reported as unknown (404),
-    so run ids cannot be probed."""
-    run = await get_run(session, run_id)
-    if run is None or run.user_id != user.subject:
-        return None
-    return run
-
-
 ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "Unknown run"},
     409: {"description": "The run is not waiting for an answer"},
@@ -154,17 +140,10 @@ def llm_down() -> JSONResponse:
 async def plan(
     body: PlanRequest, planner: Planner, session: Session, user: Starter
 ) -> PlanResponse | JSONResponse:
-    run_id = uuid.uuid4()
-    run = await create_run(session, run_id, body.situation, user_id=user.subject)
-    trace = RunTrace("plan.start")
     try:
-        with run_trace("plan.start", run_id=str(run_id)) as trace:
-            result = await start_run(planner, str(run_id), body.situation)
-    except LLMError as exc:
-        log.warning("plan_llm_unavailable", run_id=str(run_id), error=str(exc))
-        await record_segment(session, run, "failed", trace, error="llm_unavailable")
+        result = await begin_plan(planner, session, body.situation, user.subject)
+    except PlannerUnavailableError:
         return llm_down()
-    await record_segment(session, run, result.status, trace, result.state)
     return response(result)
 
 
@@ -172,21 +151,14 @@ async def plan(
 async def answer(
     run_id: uuid.UUID, body: AnswerRequest, planner: Planner, session: Session, user: User
 ) -> PlanResponse | JSONResponse:
-    run = await own_run(session, run_id, user)
-    if run is None:
-        return problem(404, "Unknown run", f"No plan run {run_id}.")
-    if run.status != "needs_clarification":
-        return problem(409, "Not waiting for an answer", f"Run {run_id} is {run.status}.")
-    trace = RunTrace("plan.answer")
     try:
-        with run_trace("plan.answer", run_id=str(run_id)) as trace:
-            result = await resume_run(planner, str(run_id), body.answer)
-    except (RunNotFoundError, RunNotWaitingError):
-        return problem(409, "Not waiting for an answer", f"Run {run_id} cannot be resumed.")
-    except LLMError:
-        await record_segment(session, run, "failed", trace, error="llm_unavailable")
+        result = await continue_plan(planner, session, run_id, body.answer, user.subject)
+    except UnknownRunError:
+        return problem(404, "Unknown run", f"No plan run {run_id}.")
+    except NotWaitingError as exc:
+        return problem(409, "Not waiting for an answer", str(exc))
+    except PlannerUnavailableError:
         return llm_down()
-    await record_segment(session, run, result.status, trace, result.state)
     return response(result)
 
 
@@ -194,7 +166,7 @@ async def answer(
 async def get_plan(
     run_id: uuid.UUID, planner: Planner, session: Session, user: User
 ) -> RunResponse | JSONResponse:
-    run = await own_run(session, run_id, user)
+    run = await own_run(session, run_id, user.subject)
     if run is None:
         return problem(404, "Unknown run", f"No plan run {run_id}.")
     question = plan_out = None

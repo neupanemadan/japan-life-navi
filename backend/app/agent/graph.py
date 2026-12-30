@@ -47,7 +47,7 @@ from app.index.embeddings import Embedder, EmbeddingError
 from app.llm.client import LLM
 from app.observability.logging import get_logger
 from app.observability.tracing import span
-from app.search.rewrite import detect_lang
+from app.search.rewrite import Lang, detect_lang
 
 log = get_logger(__name__)
 
@@ -357,9 +357,18 @@ async def current_run(graph: Graph, run_id: str) -> RunResult:
     return RunResult(run_id=run_id, status="ready", plan=state.output, state=state)
 
 
-async def start_run(graph: Graph, run_id: str, text: str, today: date | None = None) -> RunResult:
-    """Start a run. Raises LLMError if the LLM fails while reading the situation."""
-    state = SituationState(input_text=text, lang=detect_lang(text), today=today or today_tokyo())
+async def start_run(
+    graph: Graph,
+    run_id: str,
+    text: str,
+    today: date | None = None,
+    lang: Lang | None = None,
+) -> RunResult:
+    """Start a run; `lang` defaults to the situation's language. Raises LLMError if the LLM
+    fails while reading the situation."""
+    state = SituationState(
+        input_text=text, lang=lang or detect_lang(text), today=today or today_tokyo()
+    )
     await graph.ainvoke(state, _config(run_id))
     return await current_run(graph, run_id)
 
