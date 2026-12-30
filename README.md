@@ -10,8 +10,8 @@
 | --- | --- |
 | M0 Repo setup | Done |
 | M1 Ingestion + retrieval | Done (Days 2–11) |
-| M2 Answers, deadlines, agent (v0.1, v0.2) | Next |
-| M3 Auth, MCP, UI (v0.3) | Planned |
+| M2 Answers, deadlines, agent (v0.1, v0.2) | Built (Days 12–18); tags wait for review |
+| M3 Auth, MCP, UI (v0.3) | In progress (Day 19: login) |
 | M4 Evaluation, security, production | Planned |
 | M5 Release v1.0 | Planned |
 
@@ -34,6 +34,9 @@ Built so far:
   from the reviewed rules with official sources and per-step verification, within limits of
   12 tool calls, 60 s and a cost cap; `POST /api/plan` with run records and OpenTelemetry traces
   per node and tool call; agent evaluation (`make eval-agent`)
+- **Login**: every `/api` route needs a JWT with the right scope (`read`, `plan`, `admin`),
+  checked against the issuer's keys; planner runs belong to their user; rate limits per user and
+  per app and a daily question cap in Redis; local Keycloak with test users (ADR-014)
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -69,7 +72,7 @@ Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`.
 
 ```bash
 cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
-make up                       # Postgres + pgvector, Redis, Ollama, api, worker
+make up                       # Postgres + pgvector, Redis, Ollama, Keycloak, api, worker
 make model                    # download the embedding model once (bge-m3, ~1.2 GB)
 make llm                      # download the local LLM once (qwen2.5:7b, ~4.7 GB)
 make seed                     # run migrations, load data/sources.yaml
@@ -80,28 +83,36 @@ make index                    # chunk and embed new or changed documents (ARGS=-
 make eval-retrieval           # recall@5, MRR, ablation table in eval/results (see eval/README.md)
 make eval-answers             # answered, cites the right source, LLM judge, abstention
 make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
-curl localhost:8000/health    # {"status":"ok"}
-curl -X POST localhost:8000/api/search -H 'content-type: application/json' \
+curl localhost:8000/health    # {"status":"ok"} (no login needed)
+export AUTH="Authorization: Bearer $(make -s token)"
+                              # a 5-minute token for the local user alice (scopes read, plan);
+                              # admin: make -s token USER_NAME=maintainer SCOPE=admin
+curl -X POST localhost:8000/api/search -H "$AUTH" -H 'content-type: application/json' \
      -d '{"query": "国民年金への切替"}'   # hybrid search (keyword + vector)
-curl -X POST localhost:8000/api/ask -H 'content-type: application/json' \
+curl -X POST localhost:8000/api/ask -H "$AUTH" -H 'content-type: application/json' \
      -d '{"question": "When must I notify Immigration after leaving my job?"}'
                               # cited answer: checked claims, sources re-checked on the official
                               # site when older than 6 h, warnings, disclaimer (needs `make llm`)
-curl localhost:8000/api/life-events  # life events and how many steps are verified
-curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H 'content-type: application/json' \
+curl -H "$AUTH" localhost:8000/api/life-events  # life events and how many verified steps
+curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H "$AUTH" \
+     -H 'content-type: application/json' \
      -d '{"facts": {"visa_category": "work", "last_working_day": "2027-03-31"}}'
                               # due dates calculated in code (never by the LLM)
 make eval-agent               # agent eval: task success, steps, exact dates, questions, citations
-curl -X POST localhost:8000/api/plan -H 'content-type: application/json' \
+curl -X POST localhost:8000/api/plan -H "$AUTH" -H 'content-type: application/json' \
      -d '{"situation": "I am leaving Japan on 2027-02-15 for a trip."}'
                               # a question (answer: POST /api/plan/{run_id}/answer) or the plan;
                               # GET /api/plan/{run_id} shows the run and its trace
+curl -H "Authorization: Bearer $(make -s token USER_NAME=maintainer SCOPE=admin)" \
+     localhost:8000/api/admin/changes   # latest detected page changes (admin only)
 make rules-review             # life-event steps still waiting for review against official pages
 cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
                               # planner: asks for missing facts, prints the dated plan (needs `make llm`)
 ```
 
-Run `make` to list all commands.
+Run `make` to list all commands. Local login users, clients and scopes are described in
+[infra/keycloak](infra/keycloak/README.md); the Keycloak admin console is at
+http://localhost:8180 (`admin` / `admin`, local only).
 
 Backend development:
 
@@ -154,6 +165,8 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | LangGraph / langgraph-checkpoint-postgres | 1.3.6 / 3.3.0 |
 | psycopg / psycopg-pool (checkpointer) | 3.3 / 3.3 |
 | OpenTelemetry API / SDK (agent traces) | 1.46 |
+| PyJWT + cryptography (token checks) | 2.15 / 51.0 |
+| Keycloak (local login) | 26.8.4 |
 | hypothesis (property tests) | 6.178 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
