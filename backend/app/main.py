@@ -1,7 +1,7 @@
 """FastAPI application. REST (`/api`) and MCP (`/mcp`) will both mount here (see ADR-001)."""
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
 
 import httpx
@@ -9,10 +9,13 @@ from arq.connections import ArqRedis
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
+from app.agent.checkpoint import open_checkpointer_pool
+from app.agent.graph import AgentDeps, Limits, build_graph
 from app.api.ask import router as ask_router
 from app.api.health import database_check, redis_check
 from app.api.health import router as health_router
 from app.api.life_events import router as life_events_router
+from app.api.plan import router as plan_router
 from app.api.search import router as search_router
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, build_client
@@ -63,6 +66,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
         app.state.freshness_ctx = freshness_ctx
         app.state.reranker = build_reranker(settings, llm)
+        # The planner (ADR-011 to ADR-013): runs are saved by a pooled Postgres checkpointer.
+        stack = AsyncExitStack()
+        checkpointer = await stack.enter_async_context(
+            open_checkpointer_pool(settings.database_url)
+        )
+        app.state.planner = build_graph(
+            AgentDeps(
+                llm=llm,
+                events=app.state.life_events,
+                sessionmaker=app.state.sessionmaker,
+                embedder=app.state.embedder,
+                freshness_ctx=freshness_ctx,
+                limits=Limits.from_settings(settings),
+            ),
+            checkpointer,
+        )
         app.state.ready_checks = {
             "database": database_check(engine),
             "redis": redis_check(redis),
@@ -76,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await llm_http.aclose()
             await crawl_http.aclose()
             await arq_pool.aclose()
+            await stack.aclose()
             await engine.dispose()
             log.info("shutdown")
 
@@ -85,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(search_router)
     app.include_router(ask_router)
     app.include_router(life_events_router)
+    app.include_router(plan_router)
     return app
 
 

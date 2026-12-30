@@ -4,7 +4,13 @@ from datetime import date
 
 import pytest
 
-from app.agent.clarify import question_for, read_answer, read_situations, read_visa
+from app.agent.clarify import (
+    mentioned_situations,
+    question_for,
+    read_answer,
+    read_situations,
+    read_visa,
+)
 from app.agent.dates import full_dates, mentions, month_days, nearest_year, parse_answer_date
 from app.agent.extract import SYSTEM, ExtractedFacts, check_extraction, extract_facts
 from app.agent.state import (
@@ -92,6 +98,45 @@ def test_a_date_written_once_backs_one_fact() -> None:
     facts, _, dropped = check_extraction(raw, twice, TODAY)
     assert facts.last_working_day == facts.departure_date == date(2027, 1, 31)
     assert dropped == []
+
+
+def test_a_shared_date_stays_with_the_fact_the_situation_needs() -> None:
+    text = "Work visa. My contract ends on 2027-02-28."
+    raw = ExtractedFacts(
+        situations=["leaving_job"],
+        last_working_day="2027-02-28",
+        residence_card_expiry="2027-02-28",  # not needed for leaving a job
+    )
+    facts, situations, dropped = check_extraction(raw, text, TODAY)
+    assert situations == ["leaving_job"]
+    assert facts.last_working_day == date(2027, 2, 28) and facts.residence_card_expiry is None
+    assert dropped == ["residence_card_expiry"]
+
+
+def test_situations_must_be_named_or_implied() -> None:
+    invented = ExtractedFacts(situations=["leaving_job"])
+    _, situations, dropped = check_extraction(invented, "What do I need to do?", TODAY)
+    assert situations == [] and dropped == ["situation:leaving_job"]
+    implied = ExtractedFacts(situations=["new_job"], new_job_start="2027-04-01")
+    _, situations, _ = check_extraction(implied, "From 2027-04-01 at ACME.", TODAY)
+    assert situations == ["new_job"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("I leave my company on 31 Jan", {"leaving_job"}),
+        ("My contract ends in March", {"leaving_job"}),
+        ("来月から新しい会社で働きます", {"new_job"}),
+        ("I start at a new company in May", {"new_job"}),
+        ("I'll go to Nepal for 2 months", {"temporary_departure"}),
+        ("visiting my family over the holidays", {"temporary_departure"}),
+        ("I go to work every day in Japan", set()),
+        ("2 months", set()),
+    ],
+)
+def test_mentioned_situations(text: str, expected: set[str]) -> None:
+    assert mentioned_situations(text) == expected
 
 
 def test_mentions_count_each_written_date_once() -> None:

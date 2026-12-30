@@ -25,7 +25,7 @@ flowchart LR
         rest["/api/search"]
         ask["/api/ask"]
         events["/api/life-events"]
-        plan["/api/plan<br/><i>planned M2</i>"]
+        plan["/api/plan"]
         mcp["/mcp<br/><i>planned M3</i>"]
     end
     subgraph worker[worker: arq]
@@ -42,6 +42,9 @@ flowchart LR
     curl --> rest
     curl --> ask
     curl --> events
+    curl --> plan
+    plan --> pg
+    plan --> ollama
     events --> rules[(data/life_events<br/>YAML rules)]
     web -.-> ask
     ask --> pg
@@ -74,7 +77,8 @@ flowchart LR
 | `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
 | `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check and freshness re-check (ADR-009) | Built (Days 13–14) |
 | `app/deadlines` | Life-event rules as YAML; dates calculated in code (ADR-010) | Built (Day 15); rules not yet reviewed |
-| `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits (ADR-011, ADR-012) | Built (Days 16–17); API on Day 18 |
+| `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits, run records (ADR-011 to ADR-013) | Built (Days 16–18) |
+| `app/observability/tracing.py` | OpenTelemetry spans per node and tool call, kept with each run (ADR-013) | Built (Day 18) |
 | `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
@@ -177,6 +181,10 @@ No LLM is involved, and no database. Details: ADR-010.
 Limits per run: 12 tool calls, 60 s of agent time, a cost cap. Hitting one skips the remaining
 searches with a warning; the plan is always finished (ADR-012).
 
+Over HTTP: `POST /api/plan` starts a run, `POST /api/plan/{run_id}/answer` answers its question,
+`GET /api/plan/{run_id}` shows it. Each segment is traced (OpenTelemetry spans for every node and
+tool call, no personal text) and stored in `agent_runs` with tokens, cost and agent time (ADR-013).
+
 ## Data
 
 | Table | Holds | Status |
@@ -187,7 +195,7 @@ searches with a warning; the plan is always finished (ADR-012).
 | `chunks` | Section text, heading path, PDF page, keyword tokens, 1024-dim vector, embedding model | In use |
 | `life_events` / `deadline_rules` | Not a table: YAML files in `data/life_events`, reviewed in git | In use (files) |
 | LangGraph checkpoints | Paused and finished planner runs, created by LangGraph's `setup()` (not Alembic) | In use (Day 16) |
-| `agent_runs` | Planner runs: input, steps, tokens, cost, time | Day 18 |
+| `agent_runs` | Planner runs: input, status, trace segments (spans), tokens, cost, agent time | In use (Day 18) |
 | `audit_log` | MCP tool calls; arguments hashed | Day 21 |
 | `feedback` | Ratings on runs | M3 |
 
