@@ -31,6 +31,7 @@ class Principal:
     client_id: str  # the app that holds the token (`azp`)
     scopes: frozenset[str]
     roles: frozenset[str]  # realm roles
+    expires_at: int | None = None  # `exp`, seconds since the epoch
 
 
 class InvalidTokenError(Exception):
@@ -117,4 +118,5 @@ class TokenVerifier:
             client_id=str(claims.get("azp") or claims.get("client_id") or "unknown"),
             scopes=frozenset(str(claims.get("scope", "")).split()),
             roles=frozenset(str(r) for r in roles),
+            expires_at=int(claims["exp"]),
         )

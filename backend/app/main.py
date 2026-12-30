@@ -1,4 +1,4 @@
-"""FastAPI application. REST (`/api`) and MCP (`/mcp`) will both mount here (see ADR-001)."""
+"""FastAPI application. REST (`/api`) and MCP (`/mcp`) in one app (ADR-001, ADR-015)."""
 
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -29,6 +29,7 @@ from app.db.session import create_engine, create_sessionmaker
 from app.deadlines.rules import load_life_events
 from app.index.embeddings import build_embedder
 from app.llm.client import build_llm
+from app.mcp_server.server import build_mcp_server, mcp_app
 from app.observability.logging import configure_logging, get_logger
 from app.search.rerank import build_reranker
 
@@ -91,14 +92,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         # Login (ADR-014): tokens are checked against the issuer's public keys (JWKS).
         jwks_http = httpx.AsyncClient(timeout=5)
+        token_verifier = TokenVerifier(
+            http_jwks(jwks_http, settings.jwks_url), settings.oidc_issuer, settings.oidc_audience
+        )
+        app.state.token_verifier = token_verifier  # also used by /mcp
         if settings.auth_enabled:
-            auth = Authenticator(
-                TokenVerifier(
-                    http_jwks(jwks_http, settings.jwks_url),
-                    settings.oidc_issuer,
-                    settings.oidc_audience,
-                )
-            )
+            auth = Authenticator(token_verifier)
         else:
             log.warning("auth_disabled", env=settings.app_env)
             auth = Authenticator.disabled()
@@ -111,6 +110,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
         app.state.auth, app.state.limiter = auth, limiter
+        # MCP (ADR-015): its session manager must run inside the app's lifespan.
+        await stack.enter_async_context(mcp.session_manager.run())
         app.state.ready_checks = {
             "database": database_check(engine),
             "redis": redis_check(redis),
@@ -139,6 +140,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(life_events_router)
     app.include_router(plan_router)
     app.include_router(admin_router)
+    # MCP at /mcp plus /.well-known/oauth-protected-resource/mcp. Mounted last: "/" matches
+    # every path, so the routes above win.
+    mcp = build_mcp_server(app.state, settings)
+    app.mount("/", mcp_app(mcp, settings))
     return app
 
 
