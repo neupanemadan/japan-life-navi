@@ -1,16 +1,22 @@
 .DEFAULT_GOAL := help
 BACKEND := cd backend &&
 
-.PHONY: help up down model llm migrate seed crawl parse index eval-retrieval eval-answers eval-agent rules-review worker test lint
+.PHONY: help up down token model llm migrate seed crawl parse index eval-retrieval eval-answers eval-agent rules-review worker test lint
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
 
-up: ## Start Postgres, Redis, Ollama, the api and the worker in Docker
-	docker compose --profile embeddings up -d --build --wait
+up: ## Start Postgres, Redis, Ollama, Keycloak, the api and the worker in Docker
+	docker compose --profile embeddings --profile auth up -d --build --wait
 
 down: ## Stop all containers (data is kept)
-	docker compose --profile embeddings down
+	docker compose --profile embeddings --profile auth down
+
+token: ## Print a local access token (USER_NAME=alice|maintainer, SCOPE=admin for admin)
+	@curl -fsS http://localhost:$${KEYCLOAK_PORT:-8180}/realms/jln/protocol/openid-connect/token \
+		-d grant_type=password -d client_id=jln-dev -d username=$(or $(USER_NAME),alice) \
+		-d password=$(or $(USER_NAME),alice)-local-only $(if $(SCOPE),-d "scope=$(SCOPE)") \
+		| python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
 
 model: ## Download the embedding model into Ollama once (~1.2 GB)
 	docker compose --profile embeddings exec ollama ollama pull bge-m3
