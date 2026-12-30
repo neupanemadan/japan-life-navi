@@ -119,10 +119,11 @@ async def test_errors(client: httpx.AsyncClient, llm: FakeLLM, session: AsyncSes
     assert again.status_code == 409
 
     llm.fail = True
-    down = await client.post("/api/plan", json={"situation": "Trip 2027-04-10"})
+    situation = f"Trip 2027-04-10 ({uuid.uuid4()})"  # finds this run in the shared database
+    down = await client.post("/api/plan", json={"situation": situation})
     assert down.status_code == 503 and down.json()["title"] == "LLM unavailable"
-    failed = (await session.execute(select(AgentRun).where(AgentRun.status == "failed"))).scalars()
-    row = next(iter(failed))
+    row = (await session.execute(select(AgentRun).where(AgentRun.input == situation))).scalar_one()
+    assert row.status == "failed" and row.user_id == "alice"
     assert row.steps[0]["error"] == "llm_unavailable"
     view = (await client.get(f"/api/plan/{row.id}")).json()
     assert view["status"] == "failed" and view["plan"] is None
