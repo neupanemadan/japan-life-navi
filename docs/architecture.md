@@ -18,7 +18,7 @@ embeddings and the LLM.
 flowchart LR
     subgraph clients[Clients]
         web[Web UI<br/><i>planned M3</i>]
-        ai[AI clients via MCP<br/><i>planned M3</i>]
+        ai[AI clients via MCP<br/><i>Claude etc.</i>]
         curl[HTTP clients]
     end
     subgraph api[api: FastAPI]
@@ -26,7 +26,7 @@ flowchart LR
         ask["/api/ask"]
         events["/api/life-events"]
         plan["/api/plan"]
-        mcp["/mcp<br/><i>planned M3</i>"]
+        mcp["/mcp"]
     end
     subgraph worker[worker: arq]
         cron[daily_crawl<br/>Tokyo time]
@@ -50,7 +50,9 @@ flowchart LR
     ask --> pg
     ask --> ollama
     ask -. re-check cited pages .-> gov
-    ai -.-> mcp
+    ai --> mcp
+    mcp --> pg
+    mcp --> ollama
     rest --> pg
     rest --> ollama
     cron --> redis
@@ -80,7 +82,7 @@ flowchart LR
 | `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits, run records (ADR-011 to ADR-013) | Built (Days 16–18) |
 | `app/observability/tracing.py` | OpenTelemetry spans per node and tool call, kept with each run (ADR-013) | Built (Day 18) |
 | `app/auth` | JWT checks against the issuer's JWKS, scopes and roles, run ownership, Redis rate limits and daily cap (ADR-014) | Built (Day 19) |
-| `app/mcp_server` | MCP server at `/mcp`: search, ask, checklist and source tools; OAuth resource server (ADR-015) | Built (Day 20); planner tool and audit log on Day 21 |
+| `app/mcp_server` | MCP server at `/mcp`: search, ask, checklist, source and planner tools, `plan_job_change` prompt; OAuth resource server; coded errors and audit log (ADR-015) | Built (Days 20–21) |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
 
@@ -207,6 +209,10 @@ tool call, no personal text) and stored in `agent_runs` with tokens, cost and ag
 3. Each tool checks its own scope and the rate limits, then calls the same code as the REST
    route and returns the same model: structured content plus text for the model.
 4. Stateless Streamable HTTP with JSON responses: one POST, one answer; no MCP session.
+5. The planner: `plan_my_situation` starts a run (`agent_runs.client = "mcp"`); a missing fact
+   comes back as a question with the `run_id`, and `answer_plan_question` continues the run
+   from its Postgres checkpoint. Any api container can answer the next call.
+6. Every tool call writes an `audit_log` row (status code, latency, hashed arguments).
 
 ## Data
 
@@ -219,7 +225,7 @@ tool call, no personal text) and stored in `agent_runs` with tokens, cost and ag
 | `life_events` / `deadline_rules` | Not a table: YAML files in `data/life_events`, reviewed in git | In use (files) |
 | LangGraph checkpoints | Paused and finished planner runs, created by LangGraph's `setup()` (not Alembic) | In use (Day 16) |
 | `agent_runs` | Planner runs: input, status, trace segments (spans), tokens, cost, agent time | In use (Day 18) |
-| `audit_log` | MCP tool calls; arguments hashed | Day 21 |
+| `audit_log` | MCP tool calls: user, client, tool, status, latency; arguments hashed (HMAC with `AUDIT_HASH_KEY`) | In use (Day 21) |
 | `feedback` | Ratings on runs | M3 |
 
 Raw pages and PDFs are files under `storage/`, named by content hash. The database stores the path.

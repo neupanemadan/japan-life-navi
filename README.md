@@ -11,7 +11,7 @@
 | M0 Repo setup | Done |
 | M1 Ingestion + retrieval | Done (Days 2–11) |
 | M2 Answers, deadlines, agent (v0.1, v0.2) | Built (Days 12–18); tags wait for review |
-| M3 Auth, MCP, UI (v0.3) | In progress (Days 19–20: login, MCP server) |
+| M3 Auth, MCP, UI (v0.3) | In progress (Days 19–21: login, MCP server, planner over MCP) |
 | M4 Evaluation, security, production | Planned |
 | M5 Release v1.0 | Planned |
 
@@ -38,8 +38,13 @@ Built so far:
   checked against the issuer's keys; planner runs belong to their user; rate limits per user and
   per app and a daily question cap in Redis; local Keycloak with test users (ADR-014)
 - **MCP server** at `/mcp` (Streamable HTTP): tools `search_official_info`, `ask`,
-  `get_checklist`, `get_source` with schemas from the same models as `/api`; OAuth resource
-  server with protected resource metadata and `401` + `WWW-Authenticate` (ADR-015)
+  `get_checklist`, `get_source`, and the planner as `plan_my_situation` +
+  `answer_plan_question` (a missing fact comes back as a question); prompt `plan_job_change`;
+  schemas from the same models as `/api`; OAuth resource server with protected resource
+  metadata and `401` + `WWW-Authenticate`; coded tool errors and an audit row per call with the
+  arguments hashed (ADR-015)
+- **Claude as a custom connector** from your laptop through two tunnels:
+  [docs/connect-claude.md](docs/connect-claude.md)
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -114,6 +119,9 @@ curl -i -X POST localhost:8000/mcp -H 'content-type: application/json' \
                               # 401 + WWW-Authenticate: where MCP clients find the login
 npx @modelcontextprotocol/inspector   # MCP Inspector: URL http://localhost:8000/mcp,
                               # Streamable HTTP, header Authorization: Bearer <make -s token>
+make connector-on API_URL=https://... AUTH_URL=https://...
+                              # serve on tunnel URLs so Claude can connect (docs/connect-claude.md);
+                              # make connector-off switches back to localhost
 cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
                               # planner: asks for missing facts, prints the dated plan (needs `make llm`)
 ```

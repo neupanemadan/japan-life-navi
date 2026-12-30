@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BACKEND := cd backend &&
 
-.PHONY: help up down token model llm migrate seed crawl parse index eval-retrieval eval-answers eval-agent rules-review worker test lint
+.PHONY: help up down token connector-on connector-off model llm migrate seed crawl parse index eval-retrieval eval-answers eval-agent rules-review worker test lint
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
@@ -17,6 +17,17 @@ token: ## Print a local access token (USER_NAME=alice|maintainer, SCOPE=admin fo
 		-d grant_type=password -d client_id=jln-dev -d username=$(or $(USER_NAME),alice) \
 		-d password=$(or $(USER_NAME),alice)-local-only $(if $(SCOPE),-d "scope=$(SCOPE)") \
 		| python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
+
+connector-on: ## Serve Keycloak and the api on tunnel URLs for Claude (API_URL=https://... AUTH_URL=https://...)
+	@case "$(API_URL)$(AUTH_URL)" in https://*https://*) ;; *) \
+		echo "Usage: make connector-on API_URL=https://<api tunnel> AUTH_URL=https://<keycloak tunnel>"; exit 1;; esac
+	PUBLIC_BASE_URL=$(patsubst %/,%,$(API_URL)) KEYCLOAK_PUBLIC_URL=$(patsubst %/,%,$(AUTH_URL)) \
+		OIDC_ISSUER=$(patsubst %/,%,$(AUTH_URL))/realms/jln \
+		docker compose --profile auth up -d --wait keycloak api
+	@echo "MCP server URL for Claude: $(patsubst %/,%,$(API_URL))/mcp"
+
+connector-off: ## Back to localhost URLs after connector-on
+	docker compose --profile auth up -d --wait keycloak api
 
 model: ## Download the embedding model into Ollama once (~1.2 GB)
 	docker compose --profile embeddings exec ollama ollama pull bge-m3

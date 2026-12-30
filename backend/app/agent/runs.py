@@ -17,12 +17,17 @@ from app.observability.tracing import RunTrace
 
 RunStatus = Literal["running", "needs_clarification", "ready", "failed"]
 ANONYMOUS = "anonymous"  # runs started without a user, e.g. from the CLI
+# `client`: "web" for /api/plan, "mcp" for the MCP planner tools, "cli" for the CLI.
 
 
 async def create_run(
-    session: AsyncSession, run_id: uuid.UUID, text: str, user_id: str = ANONYMOUS
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    text: str,
+    user_id: str = ANONYMOUS,
+    client: str = "web",
 ) -> AgentRun:
-    run = AgentRun(id=run_id, user_id=user_id, client="web", input=text, status="running")
+    run = AgentRun(id=run_id, user_id=user_id, client=client, input=text, status="running")
     session.add(run)
     await session.commit()
     return run

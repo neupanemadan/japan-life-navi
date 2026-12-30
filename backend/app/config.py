@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     # AUTH_ENABLED=false gives every request a local "dev" user; refused when APP_ENV=prod.
     # Public URL of this app; the MCP resource is <public_base_url>/mcp (ADR-015)
     public_base_url: str = "http://localhost:8000"
+    audit_hash_key: str = ""  # HMAC key for MCP audit argument hashes; set it in production
     auth_enabled: bool = True
     oidc_issuer: str = "http://localhost:8180/realms/jln"
     oidc_audience: str = "japan-life-navi-api"

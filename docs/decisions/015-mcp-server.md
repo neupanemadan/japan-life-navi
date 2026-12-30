@@ -85,3 +85,64 @@ is a generic tool error with the trace only in the server log. Never a stack tra
   the wrong place. Locally `http://localhost:<API_PORT>`; with a tunnel, the tunnel URL.
 - The SDK (2.x) and the protocol change quickly; versions are recorded in the README.
 - The plan's ADR numbers shift again: hosting is ADR-016.
+
+## Addendum (Day 21): planner tools, audit log, Claude connector
+
+**Planner over MCP.**
+- `plan_my_situation(situation, lang?)` (scope `plan`, counts as a question) starts a run.
+- When a fact is missing, the result is `needs_clarification`, with the `question` and the
+  `run_id`.
+- `answer_plan_question(run_id, answer)` continues the same run, until the plan is `ready`.
+- Both tools return the `/api/plan` response plus `next`, a short note telling the assistant
+  what to do with the result.
+- The REST routes and the tools share `app/agent/service.py`. A run records
+  `client = "mcp"`, and another user's run is reported as unknown.
+
+**Why a second tool, not elicitation.** The spec has two ways for a server to ask the user
+something mid-call: elicitation (needs a stateful session) and, from 2026-07-28, an
+`input_required` result. We serve stateless JSON (see above). Claude supports the
+2025-06-18 and 2025-11-25 auth specs, and its docs list neither feature for connectors. A
+question in the result works with every client. We can add `input_required` later, as an
+extra, when clients support it.
+
+**Prompt.** `plan_job_change(last_day?, new_job_start?, trip_abroad?)`, titled "Plan my move
+between jobs", tells the assistant to use the two planner tools and how to show the plan.
+
+**Error codes.** Every refusal is `[code] message`:
+
+| Code | When |
+|---|---|
+| `forbidden` | Missing scope |
+| `rate_limited` | Per-user or per-client limit (ADR-014) |
+| `daily_limit` | Daily question cap |
+| `busy` | Limiter down |
+| `unavailable` | LLM down |
+| `not_found` | Unknown event, page or run |
+| `not_waiting` | Run not waiting for an answer |
+
+Unexpected exceptions stay generic: the SDK hides their text.
+
+**Audit log.** A decorator on each tool writes one `audit_log` row per call. The row has:
+- the user and client from the token;
+- the tool;
+- the status: `ok`, an error code, `invalid` or `error`;
+- the latency;
+- a hash of the arguments.
+
+Details:
+- The hash is SHA-256, or HMAC-SHA256 when `AUDIT_HASH_KEY` is set. The key is required in
+  production, because a short question could otherwise be guessed from its hash.
+- The arguments themselves are never stored.
+- A failed audit write is logged and does not fail the call.
+- Calls the SDK rejects for bad arguments never reach the tool, so they have no row.
+
+**Claude as a custom connector (local).** Claude connects from Anthropic's servers over
+HTTPS on port 443, so the API and Keycloak each need a public tunnel URL.
+- `make connector-on API_URL=… AUTH_URL=…` sets `PUBLIC_BASE_URL`, Keycloak's
+  `KC_HOSTNAME` and `OIDC_ISSUER` to those URLs.
+- The realm has a public PKCE client, `claude-connector`. Its redirect URIs are
+  `https://claude.ai/api/mcp/auth_callback` plus loopback ports for Claude Code. It gets the
+  `read` and `plan` scopes, but no `admin` role.
+- Claude's "Your own OAuth client" option is used instead of dynamic registration, which
+  Keycloak limits to trusted hosts.
+- Steps: `docs/connect-claude.md`.
