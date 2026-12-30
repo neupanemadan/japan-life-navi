@@ -1,7 +1,6 @@
 """`/api/ask` and `answer_question` over the sample corpus, with a fake LLM."""
 
-import re
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -34,31 +33,13 @@ from app.db.session import create_engine, create_sessionmaker
 from app.index.indexer import index_pending
 from app.search.rerank import NoReranker
 from tests.corpus import BASE, PAGES, load_corpus
-from tests.fakes import FakeEmbedder, FakeLLM, FakeQueue
+from tests.fakes import FakeEmbedder, FakeLLM, FakeQueue, cite_passage_containing
 
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
 
 
 async def _no_sleep(_: float) -> None:
     return None
-
-
-def cite_passage_containing(needle: str, claim: str) -> Callable[..., BaseModel]:
-    """A fake LLM that cites the quoted passage whose text contains `needle`."""
-
-    def reply(_system: str, user: str, _schema: type[BaseModel]) -> BaseModel:
-        for n, body in re.findall(r'<passage n="(\d+)">\n(.*?)</passage>', user, re.S):
-            if needle in body:
-                return Draft.model_validate(
-                    {
-                        "status": "answered",
-                        "claims": [{"text": claim, "passages": [int(n)]}],
-                        "followups": ["What documents do I need?"],
-                    }
-                )
-        return Draft(status="not_covered")
-
-    return reply
 
 
 @pytest.fixture

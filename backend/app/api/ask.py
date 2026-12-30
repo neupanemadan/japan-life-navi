@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.answer.cited import AnswerUnavailableError, answer_question
+from app.answer.cited import Answer, AnswerUnavailableError, answer_question
 from app.api.search import Query, get_embedder, get_reranker, get_rewriter, get_session
 from app.auth.deps import RequireScope
 from app.crawl.sources import Topic
@@ -136,6 +136,11 @@ async def ask(
             "The answer model could not be reached or gave an invalid reply. Try again later; "
             "/api/search still works.",
         )
+    return ask_response(a)
+
+
+def ask_response(a: Answer) -> AskResponse:
+    """The API and MCP shape of a cited answer."""
     return AskResponse(
         status=a.status,
         lang=a.lang,
