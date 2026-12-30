@@ -6,11 +6,12 @@ anywhere else. Production uses a hosted identity provider (decided on Day 28).
 
 | | |
 |---|---|
-| Realm | `jln`, issuer `http://localhost:8180/realms/jln` |
+| Realm | `jln`, issuer `http://localhost:8180/realms/jln` (the tunnel URL after `make connector-on`) |
 | Scopes | `read` and `plan` by default; `admin` on request (also needs the `admin` role) |
 | Audience | `japan-life-navi-api` |
 | `jln-web` | Public client for the web app: authorization code + PKCE (S256) |
 | `jln-dev` | Public client with the password grant, for `make token` and curl |
+| `claude-connector` | Public client for Claude as a custom connector: authorization code + PKCE, redirect `https://claude.ai/api/mcp/auth_callback` (and loopback ports for Claude Code); `read` and `plan` only. See `docs/connect-claude.md` |
 | `alice` / `alice-local-only` | A normal user |
 | `maintainer` / `maintainer-local-only` | A user with the `admin` role |
 
