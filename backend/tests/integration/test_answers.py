@@ -26,6 +26,7 @@ from app.answer.cited import (
 from app.api.ask import get_checker, get_freshness_ctx, get_llm
 from app.api.ask import router as ask_router
 from app.api.search import get_embedder, get_reranker, get_rewriter, get_session
+from app.auth.deps import Authenticator, install_auth
 from app.crawl.fetcher import Fetcher
 from app.crawl.storage import LocalStorage
 from app.db.models import Document
@@ -277,6 +278,7 @@ async def test_no_passages_means_not_covered_without_calling_the_llm(
 @pytest.fixture
 async def client(session: AsyncSession, docs: dict[str, int]) -> AsyncIterator[httpx.AsyncClient]:
     app = FastAPI()
+    install_auth(app, Authenticator.disabled())
     app.include_router(ask_router)
     llm = FakeLLM(cite_passage_containing("14日以内", "Notify Immigration within 14 days."))
 

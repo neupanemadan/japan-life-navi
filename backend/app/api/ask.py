@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.answer.cited import AnswerUnavailableError, answer_question
 from app.api.search import Query, get_embedder, get_reranker, get_rewriter, get_session
+from app.auth.deps import RequireScope
 from app.crawl.sources import Topic
 from app.index.embeddings import Embedder
 from app.llm.client import LLM
@@ -98,7 +99,13 @@ def problem(status: int, title: str, detail: str) -> JSONResponse:
     )
 
 
-@router.post("/ask", response_model=AskResponse, responses={503: {"description": "LLM down"}})
+@router.post(
+    "/ask",
+    response_model=AskResponse,
+    responses={503: {"description": "LLM down"}},
+    # Every question counts against the daily cap (§11).
+    dependencies=[Depends(RequireScope("read", question=True))],
+)
 async def ask(
     body: AskRequest,
     session: Annotated[AsyncSession, Depends(get_session)],

@@ -16,7 +16,7 @@ from app.db.models import AgentRun
 from app.observability.tracing import RunTrace
 
 RunStatus = Literal["running", "needs_clarification", "ready", "failed"]
-ANONYMOUS = "anonymous"  # until login arrives (Day 19)
+ANONYMOUS = "anonymous"  # runs started without a user, e.g. from the CLI
 
 
 async def create_run(

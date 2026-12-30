@@ -66,12 +66,38 @@ class Settings(BaseSettings):
     citation_check: bool = True
     freshness_check: bool = True
 
+    # Auth (plan §13, ADR-014). Tokens are checked against the issuer's public keys (JWKS).
+    # AUTH_ENABLED=false gives every request a local "dev" user; refused when APP_ENV=prod.
+    auth_enabled: bool = True
+    oidc_issuer: str = "http://localhost:8180/realms/jln"
+    oidc_audience: str = "japan-life-navi-api"
+    oidc_jwks_url: str = ""  # default: <issuer>/protocol/openid-connect/certs
+    # Rate limits (token bucket per minute) and the daily question cap (Tokyo days).
+    rate_limit_per_minute: int = Field(default=30, ge=1)
+    client_rate_limit_per_minute: int = Field(default=300, ge=1)
+    daily_question_limit: int = Field(default=50, ge=1)
+
+    @property
+    def jwks_url(self) -> str:
+        return self.oidc_jwks_url or f"{self.oidc_issuer}/protocol/openid-connect/certs"
+
     @field_validator("crawl_user_agent", mode="before")
     @classmethod
     def default_if_blank(cls, value: object) -> object:
         return DEFAULT_USER_AGENT if value in (None, "") else value
 
-    @field_validator("embedding_model", "llm_provider", "llm_model", "reranker", mode="before")
+    @field_validator(
+        "embedding_model",
+        "llm_provider",
+        "llm_model",
+        "reranker",
+        "oidc_issuer",
+        "oidc_audience",
+        "daily_question_limit",
+        "rate_limit_per_minute",
+        "client_rate_limit_per_minute",
+        mode="before",
+    )
     @classmethod
     def default_if_empty(cls, value: object, info: ValidationInfo) -> object:
         """A blank value in .env (e.g. `LLM_MODEL=`) means the default, not an empty string."""

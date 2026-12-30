@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.auth.deps import RequireScope
 from app.crawl.sources import Topic
 from app.index.embeddings import Embedder
 from app.llm.client import LLM
@@ -18,7 +19,7 @@ from app.search.hybrid import MAX_RESULTS
 from app.search.pipeline import search as run_search
 from app.search.rerank import Reranker
 
-router = APIRouter(prefix="/api", tags=["search"])
+router = APIRouter(prefix="/api", tags=["search"], dependencies=[Depends(RequireScope("read"))])
 
 Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 

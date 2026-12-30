@@ -13,10 +13,12 @@ from app.agent.checkpoint import open_checkpointer_pool
 from app.agent.extract import ExtractedFacts
 from app.agent.graph import AgentDeps, build_graph
 from app.api.plan import router
+from app.auth.deps import install_auth
 from app.config import get_settings
 from app.db.models import AgentRun
 from app.db.session import create_engine, create_sessionmaker
 from app.deadlines.rules import load_life_events
+from tests.auth import authenticator, bearer, token
 from tests.fakes import FakeLLM
 
 TRIP = ExtractedFacts(situations=["temporary_departure"], departure_date="2027-04-10")
@@ -32,13 +34,16 @@ async def client(db_url: str, llm: FakeLLM) -> AsyncIterator[httpx.AsyncClient]:
     engine = create_engine(db_url)
     app = FastAPI()
     app.state.sessionmaker = create_sessionmaker(engine)
+    install_auth(app, authenticator())
     app.include_router(router)
     events = load_life_events(get_settings().life_events_dir)
     try:
         async with open_checkpointer_pool(db_url) as saver:
             app.state.planner = build_graph(AgentDeps(llm=llm, events=events), saver)
             transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://test", headers=bearer(token("alice"))
+            ) as c:
                 yield c
     finally:
         await engine.dispose()
@@ -65,7 +70,7 @@ async def test_question_then_plan_with_run_record_and_trace(
     assert body["usage"]["llm_calls"] == 1 and body["usage"]["tokens"] == 110
 
     row = await runs(session, run_id)
-    assert row.status == "needs_clarification" and row.user_id == "anonymous"
+    assert row.status == "needs_clarification" and row.user_id == "alice"
     assert row.client == "web" and row.input == "Leaving Japan on 2027-04-10."
     assert row.tokens == 110 and len(row.steps) == 1
 
@@ -122,3 +127,21 @@ async def test_errors(client: httpx.AsyncClient, llm: FakeLLM, session: AsyncSes
     view = (await client.get(f"/api/plan/{row.id}")).json()
     assert view["status"] == "failed" and view["plan"] is None
     assert view["trace"][0]["spans"][0]["status"] == "error"
+
+
+async def test_runs_belong_to_their_user(client: httpx.AsyncClient) -> None:
+    run_id = (await client.post("/api/plan", json={"situation": "Trip 2027-04-10"})).json()[
+        "run_id"
+    ]
+    bob = bearer(token("bob"))
+    # Someone else's run looks unknown, so run ids cannot be probed.
+    assert (await client.get(f"/api/plan/{run_id}", headers=bob)).status_code == 404
+    other = await client.post(f"/api/plan/{run_id}/answer", json={"answer": "x"}, headers=bob)
+    assert other.status_code == 404
+    assert (await client.get(f"/api/plan/{run_id}")).status_code == 200
+
+
+async def test_plan_needs_the_plan_scope(client: httpx.AsyncClient) -> None:
+    read_only = bearer(token("alice", "read"))
+    r = await client.post("/api/plan", json={"situation": "Trip"}, headers=read_only)
+    assert r.status_code == 403

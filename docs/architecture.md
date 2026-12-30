@@ -74,12 +74,13 @@ flowchart LR
 | `app/search` | Hybrid search, query rewrite, reranker, pipeline | Built (Days 9–10) |
 | `app/llm` | LLM interface with checked structured output; Ollama client | Built (Day 10) |
 | `app/evaluation` | Retrieval metrics and ablation table; answer evaluation with an LLM judge | Built (Days 10, 14) |
-| `app/api` | `/health`, `/ready`, `/api/search` | Built (Days 2, 9) |
+| `app/api` | `/health`, `/ready`, `/api/search`, `/api/ask`, `/api/life-events`, `/api/plan`, `/api/admin/changes` | Built (Days 2–19) |
 | `app/answer` | Cited answers built from claims (ADR-008); claim-level citation check and freshness re-check (ADR-009) | Built (Days 13–14) |
 | `app/deadlines` | Life-event rules as YAML; dates calculated in code (ADR-010) | Built (Day 15); rules not yet reviewed |
 | `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits, run records (ADR-011 to ADR-013) | Built (Days 16–18) |
 | `app/observability/tracing.py` | OpenTelemetry spans per node and tool call, kept with each run (ADR-013) | Built (Day 18) |
-| `app/auth`, `/mcp` | OAuth 2.1 JWT scopes, MCP server, audit log, rate limits | Planned (Days 19–21) |
+| `app/auth` | JWT checks against the issuer's JWKS, scopes and roles, run ownership, Redis rate limits and daily cap (ADR-014) | Built (Day 19) |
+| `/mcp` | MCP server, audit log | Planned (Days 20–21) |
 | `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
 
@@ -185,6 +186,17 @@ Over HTTP: `POST /api/plan` starts a run, `POST /api/plan/{run_id}/answer` answe
 `GET /api/plan/{run_id}` shows it. Each segment is traced (OpenTelemetry spans for every node and
 tool call, no personal text) and stored in `agent_runs` with tokens, cost and agent time (ADR-013).
 
+## Login flow (every `/api` route, ADR-014)
+
+1. The client gets an access token from the identity provider (locally Keycloak, realm `jln`;
+   the web UI with authorization code + PKCE).
+2. The api reads `Authorization: Bearer`, picks the key by `kid` from the cached JWKS and checks
+   RS256 signature, issuer, audience, expiry and subject. No or bad token: 401.
+3. The route's scope must be in the token (`admin` also needs the `admin` role). If not: 403.
+4. Redis token buckets per user and per client app; `/api/ask` and new plans also count
+   against the daily cap per user (Tokyo day). Over a limit: 429 with `Retry-After`.
+5. Planner runs are stored with the token's `sub` and shown only to that user.
+
 ## Data
 
 | Table | Holds | Status |
@@ -207,14 +219,14 @@ Raw pages and PDFs are files under `storage/`, named by content hash. The databa
 | --- | --- | --- |
 | Official sites → crawler and API re-check | Hostile or broken content, redirects off-site, huge files | Allowlist on every URL and every redirect; size and time limits; robots.txt; crawled text is data |
 | Crawled text → LLM | Prompt injection inside a page | Passages are quoted in `<passage>` tags and treated as data; structured output is validated; a bad LLM result falls back to plain search |
-| User → api | Bad input, abuse | Pydantic validation (422); user text is never parsed as query syntax. Auth, scopes, rate limits and caps come on Day 19 |
+| User → api | Bad input, abuse, other users' data | Pydantic validation (422); user text is never parsed as query syntax. JWT (RS256, issuer, audience, expiry) and a scope on every `/api` route; runs visible to their owner only; rate limits per user and app, daily question cap; Redis down means 503 (ADR-014) |
 | api → LLM | Cost, slowness, outage | Local model (no spend); timeouts; every LLM step is optional. Planner limits per run: 12 tool calls, 60 s, cost cap; one LLM call per run (ADR-012) |
 | Logs | Personal data | Structured logs without request bodies; masking planned (Day 27) |
 
 ## Deployment
 
-**Now (local)**: Docker Compose with `db`, `redis`, `api`, `worker`, and `ollama` in the
-`embeddings` profile. CI runs lint, strict types and tests, and starts the whole stack for health
+**Now (local)**: Docker Compose with `db`, `redis`, `api`, `worker`, `ollama` in the
+`embeddings` profile and `keycloak` in the `auth` profile. CI runs lint, strict types and tests, and starts the whole stack for health
 checks. CI never contacts government sites or downloads models.
 
 **Planned (Days 28–31)**: AWS with Terraform. The api and worker run as two ECS Fargate services
@@ -241,4 +253,6 @@ GitHub OIDC (plan §17).
 - Whether the local 7B model is good enough for cited answers and the agent, or an API model is
   needed. It will be measured by the answer evaluation on Day 14.
 - The draft life-event rules must be reviewed against official pages before release (#30).
-- Redis in AWS: a small Fargate service or a managed one (plan §17, hosting ADR).
+- Redis in AWS: a small Fargate service or a managed one (plan §17, hosting ADR). The API now
+  needs it too (rate limits).
+- Production login provider (Auth0 or Cognito) and how it puts roles in tokens (Day 28).

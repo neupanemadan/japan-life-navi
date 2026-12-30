@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.search import get_embedder, get_reranker, get_rewriter, get_session
 from app.api.search import router as search_router
+from app.auth.deps import Authenticator, install_auth
 from app.crawl.storage import LocalStorage
 from app.db.models import Document, Source
 from app.index.chunker import chunk_sections
@@ -130,6 +131,7 @@ async def test_limit(session: AsyncSession, docs: dict[str, int]) -> None:
 @pytest.fixture
 async def client(session: AsyncSession, docs: dict[str, int]) -> AsyncIterator[httpx.AsyncClient]:
     app = FastAPI()
+    install_auth(app, Authenticator.disabled())
     app.include_router(search_router)
 
     async def same_session() -> AsyncIterator[AsyncSession]:

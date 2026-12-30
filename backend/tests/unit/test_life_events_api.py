@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 
 from app.api.life_events import router
+from app.auth.deps import Authenticator, install_auth
 from app.deadlines.rules import load_life_events
 
 DATA = Path(__file__).resolve().parents[3] / "data" / "life_events"
@@ -17,6 +18,7 @@ DATA = Path(__file__).resolve().parents[3] / "data" / "life_events"
 async def client() -> AsyncIterator[httpx.AsyncClient]:
     app = FastAPI()
     app.state.life_events = load_life_events(DATA)
+    install_auth(app, Authenticator.disabled())  # auth is tested in test_auth_api.py
     app.include_router(router)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:

@@ -16,10 +16,13 @@ from pydantic import BaseModel, Field
 
 from app.answer.cited import DISCLAIMER
 from app.api.ask import problem
+from app.auth.deps import RequireScope
 from app.deadlines.calculator import DueStep, Facts, calculate, today_tokyo
 from app.deadlines.rules import LifeEvent, Step
 
-router = APIRouter(prefix="/api", tags=["life-events"])
+router = APIRouter(
+    prefix="/api", tags=["life-events"], dependencies=[Depends(RequireScope("read"))]
+)
 
 Lang = Literal["en", "ja"]
 

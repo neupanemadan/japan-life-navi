@@ -47,6 +47,15 @@ services:
       CRAWL_USER_AGENT: ${CRAWL_USER_AGENT:-}
       CRAWL_DELAY_SECONDS: ${CRAWL_DELAY_SECONDS:-3}
       LIFE_EVENTS_DIR: /app/data/life_events
+      # Login (ADR-014). Tokens name the issuer as seen from the host; the keys are fetched
+      # inside the Compose network.
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8180/realms/jln}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-japan-life-navi-api}
+      OIDC_JWKS_URL: http://keycloak:8080/realms/jln/protocol/openid-connect/certs
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-30}
+      CLIENT_RATE_LIMIT_PER_MINUTE: ${CLIENT_RATE_LIMIT_PER_MINUTE:-300}
+      DAILY_QUESTION_LIMIT: ${DAILY_QUESTION_LIMIT:-50}
     volumes:
       - raw-storage:/app/storage
       - ./data/life_events:/app/data/life_events:ro
@@ -101,6 +110,34 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # Local login server (ADR-014). In the "auth" profile so that `docker compose up` alone
+  # (used by CI) does not download it; `make up` includes it. Realm: infra/keycloak.
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8.4}
+    profiles: ["auth"]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - ./infra/keycloak/jln-realm.json:/opt/keycloak/data/import/jln-realm.json:ro
+    healthcheck:
+      # The image has no curl: ask the management port with bash.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q UP <&3
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
 
 volumes:
   db-data:
