@@ -32,6 +32,9 @@ from app.agent.plan import Plan
 from app.agent.runs import create_run, get_run, record_segment
 from app.agent.state import SituationState
 from app.api.ask import problem
+from app.auth.deps import RequireScope
+from app.auth.tokens import Principal
+from app.db.models import AgentRun
 from app.llm.client import LLMError
 from app.observability.logging import get_logger
 from app.observability.tracing import RunTrace, SpanDict, run_trace
@@ -103,6 +106,19 @@ async def get_run_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 Planner = Annotated[Graph, Depends(get_planner)]
 Session = Annotated[AsyncSession, Depends(get_run_session)]
+# Starting a run is a question (daily cap); answering and reading it are not.
+Starter = Annotated[Principal, Depends(RequireScope("plan", question=True))]
+User = Annotated[Principal, Depends(RequireScope("plan"))]
+
+
+async def own_run(session: AsyncSession, run_id: uuid.UUID, user: Principal) -> AgentRun | None:
+    """The run, if it belongs to `user`. Someone else's run is reported as unknown (404),
+    so run ids cannot be probed."""
+    run = await get_run(session, run_id)
+    if run is None or run.user_id != user.subject:
+        return None
+    return run
+
 
 ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "Unknown run"},
@@ -136,10 +152,10 @@ def llm_down() -> JSONResponse:
 
 @router.post("/plan", response_model=PlanResponse, responses=ERRORS)
 async def plan(
-    body: PlanRequest, planner: Planner, session: Session
+    body: PlanRequest, planner: Planner, session: Session, user: Starter
 ) -> PlanResponse | JSONResponse:
     run_id = uuid.uuid4()
-    run = await create_run(session, run_id, body.situation)
+    run = await create_run(session, run_id, body.situation, user_id=user.subject)
     trace = RunTrace("plan.start")
     try:
         with run_trace("plan.start", run_id=str(run_id)) as trace:
@@ -154,9 +170,9 @@ async def plan(
 
 @router.post("/plan/{run_id}/answer", response_model=PlanResponse, responses=ERRORS)
 async def answer(
-    run_id: uuid.UUID, body: AnswerRequest, planner: Planner, session: Session
+    run_id: uuid.UUID, body: AnswerRequest, planner: Planner, session: Session, user: User
 ) -> PlanResponse | JSONResponse:
-    run = await get_run(session, run_id)
+    run = await own_run(session, run_id, user)
     if run is None:
         return problem(404, "Unknown run", f"No plan run {run_id}.")
     if run.status != "needs_clarification":
@@ -176,9 +192,9 @@ async def answer(
 
 @router.get("/plan/{run_id}", response_model=RunResponse, responses={404: ERRORS[404]})
 async def get_plan(
-    run_id: uuid.UUID, planner: Planner, session: Session
+    run_id: uuid.UUID, planner: Planner, session: Session, user: User
 ) -> RunResponse | JSONResponse:
-    run = await get_run(session, run_id)
+    run = await own_run(session, run_id, user)
     if run is None:
         return problem(404, "Unknown run", f"No plan run {run_id}.")
     question = plan_out = None
