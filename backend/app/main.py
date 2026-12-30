@@ -9,6 +9,7 @@ from arq.connections import ArqRedis
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
+from app import __version__
 from app.agent.checkpoint import open_checkpointer_pool
 from app.agent.graph import AgentDeps, Limits, build_graph
 from app.api.admin import router as admin_router
@@ -130,7 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await engine.dispose()
             log.info("shutdown")
 
-    app = FastAPI(title="Japan Life Navi", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Japan Life Navi", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     # Registered before startup: Starlette copies the handlers when the app first runs.
     app.add_exception_handler(ProblemError, problem_handler)

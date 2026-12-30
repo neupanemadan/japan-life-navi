@@ -2,7 +2,8 @@
 
 **Japan Life Navi** is an open, verified source of official Japanese procedure information for foreign residents, with an AI agent that turns a person's situation into a dated, cited action plan. It works on the web and from any AI client (Claude etc.) through a remote MCP server secured with OAuth 2.1.
 
-> Status: in development, milestone M1 of 5 done. Target `v1.0`: 2027-01-10.
+> Status: in development. Milestones M0–M2 are built, M3 (login, MCP, web UI) is in progress.
+> Target `v1.0`: 2027-01-10. Everything runs locally; production on AWS comes in M4.
 
 ## Progress
 
@@ -11,7 +12,7 @@
 | M0 Repo setup | Done |
 | M1 Ingestion + retrieval | Done (Days 2–11) |
 | M2 Answers, deadlines, agent (v0.1, v0.2) | Built (Days 12–18); tags wait for review |
-| M3 Auth, MCP, UI (v0.3) | In progress (Days 19–21: login, MCP server, planner over MCP) |
+| M3 Auth, MCP, UI (v0.3) | In progress: login, MCP server and planner over MCP built (Days 19–22); web UI next |
 | M4 Evaluation, security, production | Planned |
 | M5 Release v1.0 | Planned |
 
@@ -46,9 +47,16 @@ Built so far:
 - **Claude as a custom connector** from your laptop through two tunnels:
   [docs/connect-claude.md](docs/connect-claude.md)
 
-Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
-the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
-the system is tested on sample pages. Design decisions are in [docs/decisions](docs/decisions).
+Open, for the maintainer:
+- the official source list in `data/sources.yaml` and the evaluation questions
+  ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)); until then the system is
+  tested on sample pages;
+- the review of the draft deadline rules
+  ([#30](https://github.com/neupanemadan/japan-life-navi/issues/30)); until then every plan step
+  is marked "unverified".
+
+Design decisions are in [docs/decisions](docs/decisions); how the parts fit together is in
+[docs/architecture.md](docs/architecture.md).
 
 ## Who it is for
 
@@ -76,83 +84,106 @@ Not in scope: personal legal advice, document uploads.
 
 ## Local setup
 
-Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`.
+Needs Docker, [uv](https://docs.astral.sh/uv/) and `make`. Run `make` to list all commands.
+The examples use port 8000; use your `API_PORT` from `.env` if you changed it.
+
+### 1. Start
 
 ```bash
 cp .env.example .env          # change API_PORT / REDIS_PORT / POSTGRES_PORT if they are taken
 make up                       # Postgres + pgvector, Redis, Ollama, Keycloak, api, worker
-make model                    # download the embedding model once (bge-m3, ~1.2 GB)
-make llm                      # download the local LLM once (qwen2.5:7b, ~4.7 GB)
-make seed                     # run migrations, load data/sources.yaml
-make crawl                    # fetch every enabled source once, plus linked PDFs when follow_pdfs: true
-                              # (polite: robots.txt, 3 s per host)
-make parse                    # re-parse stored pages after a parser change (no network)
-make index                    # chunk and embed new or changed documents (ARGS=--all: everything)
-make eval-retrieval           # recall@5, MRR, ablation table in eval/results (see eval/README.md)
-make eval-answers             # answered, cites the right source, LLM judge, abstention
-make worker                   # run the worker; it also queues the daily crawl (CRAWL_DAILY_HOUR, Tokyo time)
+make model                    # once: the embedding model (bge-m3, ~1.2 GB)
+make llm                      # once: the local LLM (qwen2.5:7b, ~4.7 GB)
+make seed                     # migrations, then the link list in data/sources.yaml
+make crawl                    # fetch every enabled source once (robots.txt, 3 s per host)
+make index                    # chunk and embed new or changed pages
 curl localhost:8000/health    # {"status":"ok"} (no login needed)
-export AUTH="Authorization: Bearer $(make -s token)"
-                              # a 5-minute token for the local user alice (scopes read, plan);
-                              # admin: make -s token USER_NAME=maintainer SCOPE=admin
+```
+
+The worker also queues a daily crawl at `CRAWL_DAILY_HOUR` (Tokyo time).
+
+### 2. Try the API
+
+Every `/api` route needs a token. Locally, Keycloak gives one for the test user alice:
+
+```bash
+export AUTH="Authorization: Bearer $(make -s token)"   # 5 minutes; scopes read, plan
 curl -X POST localhost:8000/api/search -H "$AUTH" -H 'content-type: application/json' \
-     -d '{"query": "国民年金への切替"}'   # hybrid search (keyword + vector)
+     -d '{"query": "国民年金への切替"}'                    # hybrid search (keyword + vector)
 curl -X POST localhost:8000/api/ask -H "$AUTH" -H 'content-type: application/json' \
      -d '{"question": "When must I notify Immigration after leaving my job?"}'
-                              # cited answer: checked claims, sources re-checked on the official
-                              # site when older than 6 h, warnings, disclaimer (needs `make llm`)
-curl -H "$AUTH" localhost:8000/api/life-events  # life events and how many verified steps
+                              # cited answer with warnings and the disclaimer
+curl -H "$AUTH" localhost:8000/api/life-events          # life events and verified steps
 curl -X POST localhost:8000/api/life-events/leaving_job/deadlines -H "$AUTH" \
      -H 'content-type: application/json' \
      -d '{"facts": {"visa_category": "work", "last_working_day": "2027-03-31"}}'
-                              # due dates calculated in code (never by the LLM)
-make eval-agent               # agent eval: task success, steps, exact dates, questions, citations
+                              # due dates calculated in code, never by the LLM
 curl -X POST localhost:8000/api/plan -H "$AUTH" -H 'content-type: application/json' \
      -d '{"situation": "I am leaving Japan on 2027-02-15 for a trip."}'
-                              # a question (answer: POST /api/plan/{run_id}/answer) or the plan;
-                              # GET /api/plan/{run_id} shows the run and its trace
-curl -H "Authorization: Bearer $(make -s token USER_NAME=maintainer SCOPE=admin)" \
-     localhost:8000/api/admin/changes   # latest detected page changes (admin only)
-make rules-review             # life-event steps still waiting for review against official pages
-curl -i -X POST localhost:8000/mcp -H 'content-type: application/json' \
-     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-                              # 401 + WWW-Authenticate: where MCP clients find the login
-npx @modelcontextprotocol/inspector   # MCP Inspector: URL http://localhost:8000/mcp,
-                              # Streamable HTTP, header Authorization: Bearer <make -s token>
-make connector-on API_URL=https://... AUTH_URL=https://...
-                              # serve on tunnel URLs so Claude can connect (docs/connect-claude.md);
-                              # make connector-off switches back to localhost
+                              # a question (answer it: POST /api/plan/{run_id}/answer) or the
+                              # plan; GET /api/plan/{run_id} shows the run and its trace
 cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
-                              # planner: asks for missing facts, prints the dated plan (needs `make llm`)
+                              # the planner in the terminal
 ```
 
-Run `make` to list all commands. Local login users, clients and scopes are described in
-[infra/keycloak](infra/keycloak/README.md); the Keycloak admin console is at
-http://localhost:8180 (`admin` / `admin`, local only).
+Login users, clients and scopes are listed in [infra/keycloak](infra/keycloak/README.md). The
+Keycloak admin console is at http://localhost:8180 (`admin` / `admin`, local only).
 
-Backend development:
+### 3. Use it from an AI app (MCP)
+
+The MCP server is at `http://localhost:8000/mcp` (Streamable HTTP, OAuth). Without a token it
+answers `401` and points to the login server.
+
+| Tool | Scope | Returns |
+| --- | --- | --- |
+| `search_official_info` | `read` | Passages with page URL, agency and dates |
+| `ask` | `read` | Cited answer, or "not covered" |
+| `get_checklist` | `read` | Steps of a life event with office, rule and source |
+| `get_source` | `read` | Text and dates of one official page |
+| `plan_my_situation` | `plan` | A dated plan, or a question with a `run_id` |
+| `answer_plan_question` | `plan` | Continues that run: the plan or the next question |
+
+Prompt: `plan_job_change` ("Plan my move between jobs"). Refusals read `[code] message`, and
+every call is written to the audit log with its arguments hashed.
+
+```bash
+npx @modelcontextprotocol/inspector   # URL http://localhost:8000/mcp, Streamable HTTP,
+                                      # header Authorization: Bearer <make -s token>
+```
+
+To connect Claude itself, it needs public HTTPS URLs; see
+[docs/connect-claude.md](docs/connect-claude.md) (`make connector-on` / `connector-off`).
+
+### 4. Maintain and evaluate
+
+```bash
+make rules-review             # deadline-rule steps still waiting for review
+curl -H "Authorization: Bearer $(make -s token USER_NAME=maintainer SCOPE=admin)" \
+     localhost:8000/api/admin/changes   # latest detected page changes (admin only)
+make parse                    # re-parse stored pages after a parser change (no network)
+make index ARGS=--all         # re-embed everything
+make eval-retrieval           # recall@5, MRR, ablation table (see eval/README.md)
+make eval-answers             # answered, right source, LLM judge, abstention
+make eval-agent               # task success, steps, exact dates, questions, citations
+```
+
+### 5. Develop
 
 ```bash
 cd backend
 uv sync                       # install dependencies
-uv run pre-commit install     # run checks on every commit
+uv run pre-commit install     # ruff + mypy on every commit
 make lint                     # ruff + mypy (from the repo root)
 make test                     # unit tests (from the repo root)
 ```
 
-Database tests need a database they can wipe:
+Database and Redis tests need a database and a Redis DB they can wipe:
 
 ```bash
 docker compose exec db psql -U jln -c "CREATE DATABASE jln_test"
 TEST_DATABASE_URL=postgresql+asyncpg://jln:jln@localhost:5432/jln_test \
 TEST_REDIS_URL=redis://localhost:6379/15 make test     # Redis DB 15 is flushed by the tests
-```
-
-Search quality with the real embedding model (after `make up && make model`); without it, the
-cross-language sample queries are skipped:
-
-```bash
-TEST_EMBEDDING_URL=http://localhost:11434 make test    # plus the two variables above
+# Add TEST_EMBEDDING_URL=http://localhost:11434 to also test search quality on the real model
 ```
 
 New migration after changing `backend/app/db/models.py`:
