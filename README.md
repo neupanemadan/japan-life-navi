@@ -11,7 +11,7 @@
 | M0 Repo setup | Done |
 | M1 Ingestion + retrieval | Done (Days 2–11) |
 | M2 Answers, deadlines, agent (v0.1, v0.2) | Built (Days 12–18); tags wait for review |
-| M3 Auth, MCP, UI (v0.3) | In progress (Day 19: login) |
+| M3 Auth, MCP, UI (v0.3) | In progress (Days 19–20: login, MCP server) |
 | M4 Evaluation, security, production | Planned |
 | M5 Release v1.0 | Planned |
 
@@ -37,6 +37,9 @@ Built so far:
 - **Login**: every `/api` route needs a JWT with the right scope (`read`, `plan`, `admin`),
   checked against the issuer's keys; planner runs belong to their user; rate limits per user and
   per app and a daily question cap in Redis; local Keycloak with test users (ADR-014)
+- **MCP server** at `/mcp` (Streamable HTTP): tools `search_official_info`, `ask`,
+  `get_checklist`, `get_source` with schemas from the same models as `/api`; OAuth resource
+  server with protected resource metadata and `401` + `WWW-Authenticate` (ADR-015)
 
 Open: the official source list in `data/sources.yaml` and the evaluation questions are written by
 the maintainer ([#22](https://github.com/neupanemadan/japan-life-navi/issues/22)). Until then,
@@ -106,6 +109,11 @@ curl -X POST localhost:8000/api/plan -H "$AUTH" -H 'content-type: application/js
 curl -H "Authorization: Bearer $(make -s token USER_NAME=maintainer SCOPE=admin)" \
      localhost:8000/api/admin/changes   # latest detected page changes (admin only)
 make rules-review             # life-event steps still waiting for review against official pages
+curl -i -X POST localhost:8000/mcp -H 'content-type: application/json' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+                              # 401 + WWW-Authenticate: where MCP clients find the login
+npx @modelcontextprotocol/inspector   # MCP Inspector: URL http://localhost:8000/mcp,
+                              # Streamable HTTP, header Authorization: Bearer <make -s token>
 cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will go home for a while"
                               # planner: asks for missing facts, prints the dated plan (needs `make llm`)
 ```
@@ -167,6 +175,7 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | OpenTelemetry API / SDK (agent traces) | 1.46 |
 | PyJWT + cryptography (token checks) | 2.15 / 51.0 |
 | Keycloak (local login) | 26.8.4 |
+| MCP Python SDK (`mcp`) / MCP protocol | 2.4.1 / 2026-07-28 (earlier versions also served) |
 | hypothesis (property tests) | 6.178 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
