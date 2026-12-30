@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from starlette.applications import Starlette
 
+from app import __version__
 from app.agent.service import (
     NotWaitingError,
     PlannerUnavailableError,
@@ -136,7 +137,7 @@ def build_mcp_server(state: Any, settings: Settings) -> MCPServer:
         "Japan Life Navi",
         instructions=INSTRUCTIONS,
         website_url="https://github.com/neupanemadan/japan-life-navi",
-        version="0.3.0",
+        version=__version__,
         **auth,
     )
     audit = audited(state)
