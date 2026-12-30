@@ -52,6 +52,13 @@ async def test_without_auth_tools_run_as_the_dev_user() -> None:
     async with Client(mcp, raise_exceptions=True) as client:
         names = {t.name for t in (await client.list_tools()).tools}
         r = await client.call_tool("get_checklist", {"event": "temporary_departure"})
-    assert names == {"search_official_info", "ask", "get_checklist", "get_source"}
+    assert names == {
+        "search_official_info",
+        "ask",
+        "get_checklist",
+        "get_source",
+        "plan_my_situation",
+        "answer_plan_question",
+    }
     assert not r.is_error and r.structured_content is not None
     assert r.structured_content["event"] == "temporary_departure"

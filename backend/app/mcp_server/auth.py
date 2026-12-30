@@ -3,18 +3,18 @@
 The SDK answers a missing or invalid token with 401 and
 `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`,
 so MCP clients can find the authorization server. Each tool then checks its own scope and the
-rate limits, and reports a refusal as a tool error the model can read.
+rate limits, and reports a refusal as a coded tool error the model can read.
 """
 
 from typing import Any
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
-from mcp.server.mcpserver.exceptions import ToolError
 
 from app.auth.deps import DEV_PRINCIPAL
 from app.auth.limits import LimiterUnavailableError, LimitExceededError, RateLimiter
 from app.auth.tokens import InvalidTokenError, JwksUnavailableError, Principal, TokenVerifier
+from app.mcp_server.audit import CodedToolError
 from app.observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -54,7 +54,7 @@ def current_principal(auth_enabled: bool) -> Principal:
     token = get_access_token()
     if token is None:
         if auth_enabled:  # cannot happen behind the SDK's auth middleware
-            raise ToolError("Login required.")
+            raise CodedToolError("forbidden", "Login required.")
         return DEV_PRINCIPAL
     roles = (token.claims or {}).get("roles") or []
     return Principal(
@@ -67,19 +67,23 @@ def current_principal(auth_enabled: bool) -> Principal:
 
 
 async def authorize(state: Any, scope: str, question: bool = False) -> Principal:
-    """The caller, if the token has `scope` and is within the limits; else a ToolError."""
+    """The caller, if the token has `scope` and is within the limits; else a CodedToolError."""
     principal = current_principal(state.settings.auth_enabled)
     if scope not in principal.scopes:
-        raise ToolError(f"This tool needs the {scope!r} scope. Sign in again and allow it.")
+        raise CodedToolError(
+            "forbidden", f"This tool needs the {scope!r} scope. Sign in again and allow it."
+        )
     limiter: RateLimiter | None = getattr(state, "limiter", None)
     if limiter is not None:
         try:
             await limiter.check(principal.subject, principal.client_id, question)
         except LimitExceededError as exc:
-            what = "daily question limit" if exc.kind == "daily" else "rate limit"
             wait = f"Try again in {exc.retry_after} seconds."
-            raise ToolError(f"The {what} was reached. {wait}") from exc
+            if exc.kind == "daily":
+                message = f"The daily question limit was reached. {wait}"
+                raise CodedToolError("daily_limit", message) from exc
+            raise CodedToolError("rate_limited", f"The rate limit was reached. {wait}") from exc
         except LimiterUnavailableError as exc:
             log.error("rate_limiter_unavailable", error=str(exc))
-            raise ToolError("The service is busy. Please try again later.") from exc
+            raise CodedToolError("busy", "The service is busy. Please try again later.") from exc
     return principal
