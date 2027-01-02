@@ -12,7 +12,7 @@
 | M0 Repo setup | Done |
 | M1 Ingestion + retrieval | Done (Days 2–11) |
 | M2 Answers, deadlines, agent (v0.1, v0.2) | Built (Days 12–18); tags wait for review |
-| M3 Auth, MCP, UI (v0.3) | In progress: login, MCP server and planner over MCP built (Days 19–22); web UI next |
+| M3 Auth, MCP, UI (v0.3) | In progress: login, MCP server, planner over MCP (Days 19–22), web app with the Ask page (Day 23) |
 | M4 Evaluation, security, production | Planned |
 | M5 Release v1.0 | Planned |
 
@@ -44,6 +44,10 @@ Built so far:
   schemas from the same models as `/api`; OAuth resource server with protected resource
   metadata and `401` + `WWW-Authenticate`; coded tool errors and an audit row per call with the
   arguments hashed (ADR-015)
+- **Web app** (`frontend/`): React + TypeScript, English and Japanese, Keycloak login with
+  PKCE, Ask page that streams progress (searching, writing, checking) and then shows the
+  checked answer with numbered citations and source cards with update and check dates
+  (ADR-016)
 - **Claude as a custom connector** from your laptop through two tunnels:
   [docs/connect-claude.md](docs/connect-claude.md)
 
@@ -129,7 +133,21 @@ cd backend && uv run python -m app.agent.cli "I quit my job on 31 March and will
 Login users, clients and scopes are listed in [infra/keycloak](infra/keycloak/README.md). The
 Keycloak admin console is at http://localhost:8180 (`admin` / `admin`, local only).
 
-### 3. Use it from an AI app (MCP)
+### 3. Use the web app
+
+Needs Node 24. With the stack running (`make up`):
+
+```bash
+make sample-data              # optional, local only: the sample test pages, so answers have
+                              # sources before the real link list exists (refuses if it does)
+make web                      # http://localhost:3000, sign in as alice / alice-local-only
+make web-test                 # type check, tests and production build
+```
+
+The dev server sends `/api` to the backend on your `API_PORT`. Login settings are in
+`frontend/.env.example`.
+
+### 4. Use it from an AI app (MCP)
 
 The MCP server is at `http://localhost:8000/mcp` (Streamable HTTP, OAuth). Without a token it
 answers `401` and points to the login server.
@@ -154,7 +172,7 @@ npx @modelcontextprotocol/inspector   # URL http://localhost:8000/mcp, Streamabl
 To connect Claude itself, it needs public HTTPS URLs; see
 [docs/connect-claude.md](docs/connect-claude.md) (`make connector-on` / `connector-off`).
 
-### 4. Maintain and evaluate
+### 5. Maintain and evaluate
 
 ```bash
 make rules-review             # deadline-rule steps still waiting for review
@@ -167,7 +185,7 @@ make eval-answers             # answered, right source, LLM judge, abstention
 make eval-agent               # task success, steps, exact dates, questions, citations
 ```
 
-### 5. Develop
+### 6. Develop
 
 ```bash
 cd backend
@@ -216,6 +234,12 @@ cd backend && uv run alembic revision --autogenerate -m "describe the change"
 | Keycloak (local login) | 26.8.4 |
 | MCP Python SDK (`mcp`) / MCP protocol | 2.4.1 / 2026-07-28 (earlier versions also served) |
 | hypothesis (property tests) | 6.178 |
+| Node / npm (web app) | 24 / 11 |
+| Vite / React / TypeScript | 8.4 / 19.3 / 7.1 |
+| TanStack Query / React Router | 5.109 / 8.5 |
+| react-oidc-context / oidc-client-ts | 3.3 / 3.5 |
+| Tailwind CSS | 4.3 |
+| Vitest / Testing Library / jsdom | 5.1 / 16.3 / 31.3 |
 | Ollama (local embeddings) | 0.40.23 |
 | Embedding model | bge-m3 (1024 dimensions) |
 | SudachiPy / SudachiDict core (Japanese keywords) | 0.7 / 20261015 |
