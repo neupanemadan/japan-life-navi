@@ -20,7 +20,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
-from app.crawl.allowlist import is_allowed_url
+from app.crawl.allowlist import is_fetchable_url
 from app.observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -121,7 +121,7 @@ class Fetcher:
         max_bytes: int = 20 * 1024 * 1024,
         backoff_base: float = 1.0,
         robots_ttl: float = 24 * 3600,
-        is_allowed: Callable[[str], bool] = is_allowed_url,
+        is_allowed: Callable[[str], bool] = is_fetchable_url,
         clock: Clock = time.monotonic,
         sleep: Sleep = asyncio.sleep,
     ) -> None:

@@ -285,3 +285,12 @@ async def test_3xx_without_location_is_an_http_error(
     router.get(PAGE).respond(301)
     result = await fetcher.fetch(PAGE)
     assert (result.outcome, result.status) == ("http_error", 301)
+
+
+async def test_sample_pages_are_blocked_without_a_request(
+    fetcher: Fetcher, router: respx.MockRouter
+) -> None:
+    route = router.get(url__startswith="https://www.isa.go.jp/test/").respond(200, text="ok")
+    result = await fetcher.fetch("https://www.isa.go.jp/test/corpus/renewal.pdf")
+    assert result.outcome == "blocked" and result.reason == "not_allowlisted"
+    assert not route.called

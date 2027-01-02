@@ -26,6 +26,7 @@ from app.api.ask import get_checker, get_freshness_ctx, get_llm
 from app.api.ask import router as ask_router
 from app.api.search import get_embedder, get_reranker, get_rewriter, get_session
 from app.auth.deps import Authenticator, install_auth
+from app.crawl.allowlist import is_fetchable_url
 from app.crawl.fetcher import Fetcher
 from app.crawl.storage import LocalStorage
 from app.db.models import Document
@@ -154,8 +155,13 @@ async def freshness_ctx(db_url: str, tmp_path: Path) -> AsyncIterator[dict[str, 
     async with httpx.AsyncClient() as client:
         yield {
             "sessionmaker": create_sessionmaker(engine),
+            # The sample URLs are refused by the real allowlist; here the network is mocked.
             "fetcher": Fetcher(
-                client, user_agent="TestBot/1.0 (test)", max_retries=0, sleep=_no_sleep
+                client,
+                user_agent="TestBot/1.0 (test)",
+                max_retries=0,
+                sleep=_no_sleep,
+                is_allowed=lambda url: url.startswith(BASE) or is_fetchable_url(url),
             ),
             "storage": LocalStorage(tmp_path / "fresh"),
             "redis": FakeQueue(),

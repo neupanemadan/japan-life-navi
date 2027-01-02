@@ -1,6 +1,6 @@
 import pytest
 
-from app.crawl.allowlist import is_allowed_url
+from app.crawl.allowlist import is_allowed_url, is_fetchable_url, is_sample_url
 
 
 @pytest.mark.parametrize(
@@ -33,3 +33,12 @@ def test_allowed(url: str) -> None:
 )
 def test_rejected(url: str) -> None:
     assert not is_allowed_url(url)
+
+
+def test_sample_pages_are_never_fetched() -> None:
+    """`make sample-data` pages have made-up URLs on a real government host."""
+    sample = "https://www.isa.go.jp/test/corpus/renewal.pdf"
+    assert is_sample_url(sample) and is_allowed_url(sample)  # an official host, for rule files
+    assert not is_fetchable_url(sample)
+    assert is_fetchable_url("https://www.isa.go.jp/en/procedures/index.html")
+    assert not is_fetchable_url("https://example.com/")

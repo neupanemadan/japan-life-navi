@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.crawl.allowlist import SAMPLE_PREFIX
 from app.crawl.changes import record_fetched
 from app.crawl.storage import LocalStorage
 from app.db.models import Document, Source
@@ -14,7 +15,7 @@ from app.parse.document import parse_raw
 from tests.pdfs import renewal_guide
 
 PAGES = Path(__file__).resolve().parent / "fixtures" / "pages"
-BASE = "https://www.isa.go.jp/test/corpus/"
+BASE = SAMPLE_PREFIX  # made-up URLs, never fetched by the app (app/crawl/allowlist.py)
 
 TOPICS = {
     "employment_insurance_sjis.html": "employment_insurance",
