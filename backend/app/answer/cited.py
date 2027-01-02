@@ -16,7 +16,7 @@ could not be re-checked, is flagged in the answer.
 """
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -309,6 +309,12 @@ def _add(a: Usage | None, b: Usage | None) -> Usage | None:
     )
 
 
+# Progress of one answer, for the streamed Ask page (ADR-016): what the pipeline is doing now.
+# Only stages and counts are reported; claims are shown only after they are checked.
+Stage = Literal["searching", "writing", "checking"]
+Progress = Callable[[Stage, dict[str, int]], Awaitable[None]]
+
+
 async def _no_check(n: int) -> CheckResult:
     return CheckResult([None] * n, None)
 
@@ -330,11 +336,19 @@ async def answer_question(
     checker: LLM | None = None,
     freshness_ctx: dict[str, Any] | None = None,
     now: datetime | None = None,
+    progress: Progress | None = None,
 ) -> Answer:
     """`checker`: the LLM for the citation check (None: off). `freshness_ctx`: sessionmaker,
-    fetcher and storage for re-checking cited pages (None: off, the stored dates are shown)."""
+    fetcher and storage for re-checking cited pages (None: off, the stored dates are shown).
+    `progress`: called when a stage starts."""
     lang = lang or detect_lang(question)
     now = now or datetime.now(UTC)
+
+    async def report(stage: Stage, **counts: int) -> None:
+        if progress is not None:
+            await progress(stage, counts)
+
+    await report("searching")
     result = await search(
         session,
         embedder,
@@ -355,6 +369,7 @@ async def answer_question(
     check_state: CitationCheck = "off"
     unsupported = 0
     if passages:
+        await report("writing", passages=len(passages))
         system, user = build_prompt(question, lang, passages)
         try:
             reply = await llm.structured(system, user, Draft, max_tokens=MAX_TOKENS)
@@ -364,6 +379,8 @@ async def answer_question(
         usage = reply.usage
         draft = reply.value
         selected = select_claims(draft, passages) if draft.status == "answered" else []
+        if checker is not None and selected:
+            await report("checking", claims=len(selected))
         # Pages cited by any selected claim: re-checked while the claims are checked.
         cited_docs = {passages[n - 1].document_id for _, ns in selected for n in ns}
         stale_docs = [
