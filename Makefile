@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BACKEND := cd backend &&
 
-.PHONY: help up down token connector-on connector-off model llm migrate seed crawl parse index eval-retrieval eval-answers eval-agent rules-review worker test lint
+.PHONY: help up down token connector-on connector-off sample-data web web-test model llm migrate seed crawl parse index eval-retrieval eval-answers eval-agent rules-review worker test lint
 
 help: ## Show available commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
@@ -29,6 +29,13 @@ connector-on: ## Serve Keycloak and the api on tunnel URLs for Claude (API_URL=h
 connector-off: ## Back to localhost URLs after connector-on
 	docker compose --profile auth up -d --wait keycloak api
 
+web: ## Start the web app on http://localhost:3000 (needs `make up`; /api goes to API_PORT)
+	cd frontend && npm install && \
+		API_PROXY_TARGET=http://localhost:$$(grep -sE '^API_PORT=.+' ../.env | cut -d= -f2 || echo 8000) npm run dev
+
+web-test: ## Web app: type check, tests and production build
+	cd frontend && npm ci && npm run typecheck && npm test && npm run build
+
 model: ## Download the embedding model into Ollama once (~1.2 GB)
 	docker compose --profile embeddings exec ollama ollama pull bge-m3
 
@@ -40,6 +47,9 @@ migrate: ## Apply database migrations (alembic upgrade head)
 
 seed: migrate ## Load data/sources.yaml into the database
 	$(BACKEND) uv run python -m app.seed
+
+sample-data: migrate ## Local only: load the sample test pages (no real sources needed; refuses if real ones exist)
+	$(BACKEND) uv run python ../eval/load_sample.py
 
 crawl: ## Queue today's fetch for every enabled source, then run the worker until done
 	$(BACKEND) uv run python -m app.crawl.enqueue && uv run arq app.workers.settings.WorkerSettings --burst

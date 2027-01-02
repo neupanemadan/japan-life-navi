@@ -17,7 +17,7 @@ embeddings and the LLM.
 ```mermaid
 flowchart LR
     subgraph clients[Clients]
-        web[Web UI<br/><i>planned M3</i>]
+        web[Web app<br/><i>React, port 3000</i>]
         ai[AI clients via MCP<br/><i>Claude etc.</i>]
         curl[HTTP clients]
     end
@@ -46,7 +46,8 @@ flowchart LR
     plan --> pg
     plan --> ollama
     events --> rules[(data/life_events<br/>YAML rules)]
-    web -.-> ask
+    web -- /api via dev proxy --> ask
+    web -- sign in, PKCE --> kc[Keycloak]
     ask --> pg
     ask --> ollama
     ask -. re-check cited pages .-> gov
@@ -82,8 +83,9 @@ flowchart LR
 | `app/agent` | Situation Planner (LangGraph): facts, clarifying questions, Postgres checkpoints, dated and verified plan within limits, run records (ADR-011 to ADR-013) | Built (Days 16–18) |
 | `app/observability/tracing.py` | OpenTelemetry spans per node and tool call, kept with each run (ADR-013) | Built (Day 18) |
 | `app/auth` | JWT checks against the issuer's JWKS, scopes and roles, run ownership, Redis rate limits and daily cap (ADR-014) | Built (Day 19) |
+| `POST /api/ask/stream` | Server-Sent Events: stages (searching, writing, checking), then the checked answer (ADR-016) | Built (Day 23) |
 | `app/mcp_server` | MCP server at `/mcp`: search, ask, checklist, source and planner tools, `plan_job_change` prompt; OAuth resource server; coded errors and audit log (ADR-015) | Built (Days 20–21) |
-| `frontend/` | React + TypeScript web UI | Planned (Days 23–24) |
+| `frontend/` | React + TypeScript web app: English/Japanese, Keycloak login (PKCE), Ask page with streamed progress and source cards (ADR-016) | Ask page built (Day 23); Plan, Sources, About on Day 24 |
 | `infra/` | Terraform for AWS | Planned (Days 28–29) |
 
 ## Ingestion flow

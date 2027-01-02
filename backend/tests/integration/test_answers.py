@@ -1,5 +1,6 @@
-"""`/api/ask` and `answer_question` over the sample corpus, with a fake LLM."""
+"""`/api/ask`, `/api/ask/stream` and `answer_question` over the sample corpus, with a fake LLM."""
 
+import json
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,7 +12,7 @@ import respx
 from fastapi import FastAPI
 from pydantic import BaseModel
 from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.answer.check import Verdicts
 from app.answer.cited import (
@@ -26,6 +27,7 @@ from app.api.ask import get_checker, get_freshness_ctx, get_llm
 from app.api.ask import router as ask_router
 from app.api.search import get_embedder, get_reranker, get_rewriter, get_session
 from app.auth.deps import Authenticator, install_auth
+from app.crawl.allowlist import is_fetchable_url
 from app.crawl.fetcher import Fetcher
 from app.crawl.storage import LocalStorage
 from app.db.models import Document
@@ -154,8 +156,13 @@ async def freshness_ctx(db_url: str, tmp_path: Path) -> AsyncIterator[dict[str, 
     async with httpx.AsyncClient() as client:
         yield {
             "sessionmaker": create_sessionmaker(engine),
+            # The sample URLs are refused by the real allowlist; here the network is mocked.
             "fetcher": Fetcher(
-                client, user_agent="TestBot/1.0 (test)", max_retries=0, sleep=_no_sleep
+                client,
+                user_agent="TestBot/1.0 (test)",
+                max_retries=0,
+                sleep=_no_sleep,
+                is_allowed=lambda url: url.startswith(BASE) or is_fetchable_url(url),
             ),
             "storage": LocalStorage(tmp_path / "fresh"),
             "redis": FakeQueue(),
@@ -274,6 +281,9 @@ async def client(session: AsyncSession, docs: dict[str, int]) -> AsyncIterator[h
     app.dependency_overrides[get_checker] = lambda: None
     app.dependency_overrides[get_freshness_ctx] = lambda: None
     app.state.fake_llm = llm
+    engine = session.bind
+    assert isinstance(engine, AsyncEngine)
+    app.state.sessionmaker = create_sessionmaker(engine)  # used by /api/ask/stream
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
@@ -326,3 +336,65 @@ async def test_api_ask_rejects_bad_requests(
     client: httpx.AsyncClient, body: dict[str, object]
 ) -> None:
     assert (await client.post("/api/ask", json=body)).status_code == 422
+
+
+def events(text: str) -> list[tuple[str, dict[str, Any]]]:
+    """Parse a Server-Sent Events body into (event, data) pairs."""
+    out = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines())
+        out.append((lines["event"], json.loads(lines["data"])))
+    return out
+
+
+def app_of(client: httpx.AsyncClient) -> FastAPI:
+    transport = client._transport
+    assert isinstance(transport, httpx.ASGITransport) and isinstance(transport.app, FastAPI)
+    return transport.app
+
+
+async def test_stream_sends_stages_then_the_same_answer(
+    client: httpx.AsyncClient, docs: dict[str, int]
+) -> None:
+    body = {"question": "When must I notify Immigration?", "lang": "en"}
+    r = await client.post("/api/ask/stream", json=body)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert r.headers["cache-control"] == "no-cache"
+    got = events(r.text)
+    assert [e for e, _ in got] == ["stage", "stage", "answer"]
+    assert got[0][1] == {"stage": "searching"}
+    assert got[1][1]["stage"] == "writing" and got[1][1]["passages"] >= 1
+    answer = got[2][1]
+    plain = (await client.post("/api/ask", json=body)).json()
+    assert answer["answer"] == plain["answer"] == "Notify Immigration within 14 days.[1]"
+    assert answer["sources"] == plain["sources"] and answer["disclaimer"]
+
+
+async def test_stream_reports_the_citation_check(
+    client: httpx.AsyncClient, docs: dict[str, int]
+) -> None:
+    checker = FakeLLM(
+        lambda *_: Verdicts.model_validate({"verdicts": [{"claim": 1, "supported": True}]})
+    )
+    app_of(client).dependency_overrides[get_checker] = lambda: checker
+    r = await client.post("/api/ask/stream", json={"question": "届出の期限は？"})
+    got = events(r.text)
+    assert [d.get("stage", e) for e, d in got] == ["searching", "writing", "checking", "answer"]
+    assert got[2][1]["claims"] == 1
+    assert got[3][1]["citation_check"] == "done"
+
+
+async def test_stream_reports_an_llm_outage_as_an_error_event(
+    client: httpx.AsyncClient, docs: dict[str, int]
+) -> None:
+    app_of(client).state.fake_llm.fail = True
+    r = await client.post("/api/ask/stream", json={"question": "届出の期限は？"})
+    assert r.status_code == 200  # the stream had started; the error is its last event
+    event, data = events(r.text)[-1]
+    assert event == "error" and data["status"] == 503
+    assert data["title"] == "Answer service unavailable"
+
+
+async def test_stream_rejects_bad_requests_before_streaming(client: httpx.AsyncClient) -> None:
+    assert (await client.post("/api/ask/stream", json={"question": ""})).status_code == 422
